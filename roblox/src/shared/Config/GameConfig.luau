@@ -11,11 +11,13 @@ GameConfig.WorldDepth = 2600 -- profundidade total do fosso (1 stud = 1 metro no
 GameConfig.CurrencyName = "Pérolas"
 GameConfig.CurrencyIcon = "🦪"
 
+GameConfig.TerrainWaterDepth = 40 -- camada de água de verdade (Terrain) no topo do mar
+
 -- Ilha e doca
-GameConfig.IslandCenter = Vector3.new(0, 0, 215)
-GameConfig.SpawnCFrame = CFrame.new(0, 6, 235)
-GameConfig.DivePlatformCenter = Vector3.new(0, 4.5, 62)
-GameConfig.ReturnCFrame = CFrame.lookAt(Vector3.new(0, 9, 70), Vector3.new(0, 9, 0))
+GameConfig.IslandCenter = Vector3.new(0, 0, 245)
+GameConfig.SpawnCFrame = CFrame.lookAt(Vector3.new(0, 7, 192), Vector3.new(0, 7, 0))
+GameConfig.DivePlatformCenter = Vector3.new(0, 3.5, 62)
+GameConfig.ReturnCFrame = CFrame.lookAt(Vector3.new(0, 8, 70), Vector3.new(0, 8, 0))
 GameConfig.SubSpawnCFrame = CFrame.lookAt(Vector3.new(0, -14, 55), Vector3.new(0, -14, 0))
 
 -- Mergulho
@@ -42,6 +44,11 @@ GameConfig.Event = {
 	LuckMultiplier = 3, -- chance de mutação multiplicada
 	ValueMultiplier = 1.5, -- valor das capturas multiplicado
 }
+
+-- Visual
+GameConfig.ShowIntro = true -- abertura cinematográfica ao entrar no jogo
+-- Se os modelos do Blender aparecerem nadando de costas no Roblox, troque para 180.
+GameConfig.AssetYawOffset = 0
 
 -- Dados
 GameConfig.DataStoreName = "AbismoData_v1"

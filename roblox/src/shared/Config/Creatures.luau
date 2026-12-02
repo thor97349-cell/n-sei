@@ -1,7 +1,6 @@
 -- Todas as criaturas do jogo.
--- Shape = formato do modelo provisório feito de peças (até você trocar por modelos do Blender).
--- Para usar um modelo seu: coloque um Model com o mesmo nome do Id em
--- ReplicatedStorage > Assets > Creatures, com PrimaryPart definido e virado para -Z (frente).
+-- Shape = formato (usado no modelo provisório e para ajustar o tamanho do modelo do Blender).
+-- O Id é o NOME do modelo no Blender (roblox/blender/gerar_modelos.py). Não mude um sem o outro.
 
 local Creatures = {}
 

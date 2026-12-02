@@ -1,5 +1,9 @@
--- Monta o submarino do jogador (modelo provisório com peças).
+-- Monta o submarino do jogador: usa o modelo do Blender (Assets) ou um provisório com peças.
 -- Frente = -Z. A peça "Hull" é a física; o resto é visual soldado nela.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Assets = require(ReplicatedStorage:WaitForChild("Shared").Assets)
 
 local SubmarineBuilder = {}
 
@@ -35,6 +39,72 @@ local function visual(model: Model, hull: BasePart, kind: string, size: Vector3,
 	return part
 end
 
+-- Modelo provisório feito com peças.
+local function buildPlaceholder(model: Model, hull: BasePart)
+		-- Corpo
+		visual(model, hull, "ellipsoid", Vector3.new(7, 6.5, 12), CFrame.new(0, 0, 0), BODY_COLOR)
+		visual(model, hull, "ellipsoid", Vector3.new(7.15, 1.1, 11), CFrame.new(0, -0.9, 0), Color3.fromRGB(245, 245, 245))
+		-- Cabine de vidro (o personagem aparece dentro)
+		visual(model, hull, "ellipsoid", Vector3.new(5.4, 5, 6), CFrame.new(0, 2.3, -1.8), GLASS, Enum.Material.Glass).Transparency = 0.6
+		-- Holofote
+		visual(model, hull, "cylinder", Vector3.new(1.6, 2.4, 2.4), CFrame.new(0, -1.2, -5.6) * CFrame.Angles(0, math.rad(90), 0), DARK, Enum.Material.Metal)
+		-- Barbatanas e hélice
+		visual(model, hull, "ellipsoid", Vector3.new(0.5, 3.6, 3), CFrame.new(0, 2.6, 4.8), BODY_COLOR)
+		visual(model, hull, "ellipsoid", Vector3.new(6, 0.5, 2.6), CFrame.new(0, 0, 5.2), BODY_COLOR)
+		visual(model, hull, "cylinder", Vector3.new(1.2, 1.8, 1.8), CFrame.new(0, 0, 6.3) * CFrame.Angles(0, math.rad(90), 0), DARK, Enum.Material.Metal)
+		visual(model, hull, "ellipsoid", Vector3.new(0.4, 3.4, 0.6), CFrame.new(0, 0, 7), DARK, Enum.Material.Metal)
+		visual(model, hull, "ellipsoid", Vector3.new(3.4, 0.4, 0.6), CFrame.new(0, 0, 7), DARK, Enum.Material.Metal)
+		-- Propulsores laterais
+		for _, side in { -1, 1 } do
+			visual(model, hull, "ellipsoid", Vector3.new(1.8, 1.8, 4.5), CFrame.new(3.9 * side, -1.2, 1.5), DARK, Enum.Material.Metal)
+			visual(model, hull, "cylinder", Vector3.new(0.2, 1.3, 1.3), CFrame.new(3.9 * side, -1.2, 3.75) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(80, 230, 255), Enum.Material.Neon)
+		end
+		-- Escotilhas laterais
+		for _, side in { -1, 1 } do
+			for i = 0, 1 do
+				visual(model, hull, "cylinder", Vector3.new(0.3, 1.4, 1.4), CFrame.new(3.4 * side, 0.4, 0.6 + i * 2.2), GLASS, Enum.Material.Glass)
+			end
+		end
+end
+
+-- Medidas do modelo do Blender (roblox/blender/gerar_modelos.py):
+-- o corpo tem 6 unidades de comprimento -> 12 studs; o centro da malha fica 0.9 acima do centro do corpo.
+local ASSET_LENGTH = 13.56
+local ASSET_OFFSET = CFrame.new(0, 0.9, 0.12)
+
+local function buildFromAssets(model: Model, hull: BasePart): boolean
+	local visuals, frame = Assets.CloneScaled({ "Submarino", "Submarino_Vidro" }, ASSET_LENGTH)
+	if not visuals or not frame then
+		return false
+	end
+	local delta = (hull.CFrame * ASSET_OFFSET) * frame:Inverse()
+	for _, part in visuals:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CFrame = delta * part.CFrame
+			part.Anchored = false
+			part.CanCollide = false
+			part.CanTouch = false
+			part.CanQuery = false
+			part.Massless = true
+			if part.Name == "Submarino_Vidro" then
+				if part:IsA("MeshPart") then
+					part.TextureID = ""
+				end
+				part.Material = Enum.Material.Glass
+				part.Color = GLASS
+				part.Transparency = 0.55
+			end
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = hull
+			weld.Part1 = part
+			weld.Parent = part
+			part.Parent = model
+		end
+	end
+	visuals:Destroy()
+	return true
+end
+
 function SubmarineBuilder.Build(lampRange: number): Model
 	local model = Instance.new("Model")
 	model.Name = "Submarine"
@@ -51,32 +121,12 @@ function SubmarineBuilder.Build(lampRange: number): Model
 	hull.Parent = model
 	model.PrimaryPart = hull
 
-	-- Corpo
-	visual(model, hull, "ellipsoid", Vector3.new(7, 6.5, 12), CFrame.new(0, 0, 0), BODY_COLOR)
-	visual(model, hull, "ellipsoid", Vector3.new(7.15, 1.1, 11), CFrame.new(0, -0.9, 0), Color3.fromRGB(245, 245, 245))
-	-- Cabine de vidro (o personagem aparece dentro)
-	visual(model, hull, "ellipsoid", Vector3.new(5.4, 5, 6), CFrame.new(0, 2.3, -1.8), GLASS, Enum.Material.Glass).Transparency = 0.6
-	-- Holofote
-	visual(model, hull, "cylinder", Vector3.new(1.6, 2.4, 2.4), CFrame.new(0, -1.2, -5.6) * CFrame.Angles(0, math.rad(90), 0), DARK, Enum.Material.Metal)
+	if not buildFromAssets(model, hull) then
+		buildPlaceholder(model, hull)
+	end
+	-- Lente do holofote (a luz fica nela)
 	local lamp = visual(model, hull, "cylinder", Vector3.new(0.3, 2, 2), CFrame.new(0, -1.2, -6.45) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 245, 200), Enum.Material.Neon)
 	lamp.Name = "Lamp"
-	-- Barbatanas e hélice
-	visual(model, hull, "ellipsoid", Vector3.new(0.5, 3.6, 3), CFrame.new(0, 2.6, 4.8), BODY_COLOR)
-	visual(model, hull, "ellipsoid", Vector3.new(6, 0.5, 2.6), CFrame.new(0, 0, 5.2), BODY_COLOR)
-	visual(model, hull, "cylinder", Vector3.new(1.2, 1.8, 1.8), CFrame.new(0, 0, 6.3) * CFrame.Angles(0, math.rad(90), 0), DARK, Enum.Material.Metal)
-	visual(model, hull, "ellipsoid", Vector3.new(0.4, 3.4, 0.6), CFrame.new(0, 0, 7), DARK, Enum.Material.Metal)
-	visual(model, hull, "ellipsoid", Vector3.new(3.4, 0.4, 0.6), CFrame.new(0, 0, 7), DARK, Enum.Material.Metal)
-	-- Propulsores laterais
-	for _, side in { -1, 1 } do
-		visual(model, hull, "ellipsoid", Vector3.new(1.8, 1.8, 4.5), CFrame.new(3.9 * side, -1.2, 1.5), DARK, Enum.Material.Metal)
-		visual(model, hull, "cylinder", Vector3.new(0.2, 1.3, 1.3), CFrame.new(3.9 * side, -1.2, 3.75) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(80, 230, 255), Enum.Material.Neon)
-	end
-	-- Escotilhas laterais
-	for _, side in { -1, 1 } do
-		for i = 0, 1 do
-			visual(model, hull, "cylinder", Vector3.new(0.3, 1.4, 1.4), CFrame.new(3.4 * side, 0.4, 0.6 + i * 2.2), GLASS, Enum.Material.Glass)
-		end
-	end
 
 	-- Assento do piloto
 	local seat = Instance.new("Seat")

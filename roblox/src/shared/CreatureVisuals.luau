@@ -1,11 +1,10 @@
 -- Monta o visual das criaturas.
--- Se existir um modelo seu em ReplicatedStorage > Assets > Creatures > <Id>, usa ele.
+-- Se o modelo do Blender estiver em ReplicatedStorage > Assets (mesmo nome do Id), usa ele.
 -- Senão, monta um modelo provisório com peças (bonito o bastante para testar).
 -- Todo modelo sai com uma peça "Root" ancorada (PrimaryPart) virada para -Z.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
 local Mutations = require(script.Parent.Config.Mutations)
+local Assets = require(script.Parent.Assets)
 
 local CreatureVisuals = {}
 
@@ -233,25 +232,40 @@ local function weldToRoot(model: Model, root: BasePart)
 	end
 end
 
-local function fromAssets(def): Model?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local folder = assets and assets:FindFirstChild("Creatures")
-	local template = folder and folder:FindFirstChild(def.Id)
-	if template and template:IsA("Model") and template.PrimaryPart then
-		local model = template:Clone()
-		model.PrimaryPart.Name = "Root"
-		return model
+-- Quanto a maior medida do modelo do Blender ocupa (em studs), por formato, antes do def.Size.
+local ASSET_SIZE = {
+	fish = 3.6,
+	angler = 3.6,
+	eel = 5,
+	jelly = 4.4,
+	squid = 4.8,
+	ray = 4.4,
+	crab = 4,
+	star = 3.4,
+	turtle = 4,
+	orb = 4.2,
+	eye = 4,
+}
+
+local function fromAssets(def): (Model?, BasePart?)
+	local model, frame = Assets.CloneScaled({ def.Id }, (ASSET_SIZE[def.Shape] or 3.6) * def.Size)
+	if not model or not frame then
+		return nil, nil
 	end
-	return nil
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.one * 2 * def.Size
+	root.Transparency = 1
+	root.CFrame = frame
+	root.Parent = model
+	model.PrimaryPart = root
+	return model, root
 end
 
 function CreatureVisuals.Build(def): Model
-	local model = fromAssets(def)
-	local root: BasePart
+	local model, root = fromAssets(def)
 
-	if model then
-		root = model.PrimaryPart
-	else
+	if not model or not root then
 		model = Instance.new("Model")
 		root = Instance.new("Part")
 		root.Name = "Root"
@@ -265,6 +279,7 @@ function CreatureVisuals.Build(def): Model
 		local shape = SHAPES[def.Shape] or SHAPES.fish
 		shape(add, eyes, def)
 	end
+	assert(model and root, "falha ao montar a criatura")
 
 	root.Anchored = true
 	root.CanCollide = false
@@ -302,6 +317,9 @@ function CreatureVisuals.ApplyMutation(model: Model, mutationId: string?)
 
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and part ~= root and not part:GetAttribute("Eye") then
+			if part:IsA("MeshPart") and mutationId ~= "Brilhante" then
+				part.TextureID = "" -- sem a textura, a cor da mutação aparece no modelo todo
+			end
 			if mutationId == "Dourada" then
 				part.Color = def.Color
 				part.Material = Enum.Material.Metal

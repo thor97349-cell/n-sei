@@ -22,6 +22,7 @@ local SURFACE = {
 local EVENT_TINT = Color3.fromRGB(255, 120, 120)
 
 local colorCorrection: ColorCorrectionEffect
+local atmosphere: Atmosphere
 local snowPart: Part
 local snowEmitter: ParticleEmitter
 local eventBlend = 0
@@ -99,6 +100,14 @@ local function update(dt: number)
 		target = sample(depth)
 	end
 
+	-- Céu com atmosfera só acima d'água (ela desliga a neblina que usamos no fundo).
+	local wantAtmosphere = depth <= 0
+	if wantAtmosphere and atmosphere.Parent ~= Lighting then
+		atmosphere.Parent = Lighting
+	elseif not wantAtmosphere and atmosphere.Parent ~= nil then
+		atmosphere.Parent = nil
+	end
+
 	local eventOn = Workspace:GetAttribute("EventId") ~= nil
 	eventBlend = math.clamp(eventBlend + (if eventOn then dt else -dt) * 0.5, 0, 1)
 	local eventAmount = if depth > 0 then eventBlend * 0.35 else eventBlend * 0.12
@@ -128,6 +137,14 @@ function AtmosphereController.Init()
 		colorCorrection.Name = "DepthColor"
 		colorCorrection.Parent = Lighting
 	end
+	atmosphere = Instance.new("Atmosphere")
+	atmosphere.Name = "SurfaceAtmosphere"
+	atmosphere.Density = 0.3
+	atmosphere.Offset = 0.25
+	atmosphere.Color = Color3.fromRGB(199, 226, 240)
+	atmosphere.Decay = Color3.fromRGB(92, 140, 180)
+	atmosphere.Glare = 0.35
+	atmosphere.Haze = 1
 	createSnow()
 	RunService.RenderStepped:Connect(update)
 end

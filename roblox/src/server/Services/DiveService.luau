@@ -153,7 +153,7 @@ function DiveService.StartDive(player: Player)
 	if not character or not humanoid or not root or humanoid.Health <= 0 then
 		return
 	end
-	if root.Position.Y < GameConfig.SurfaceY - 6 then
+	if root.Position.Y < GameConfig.SurfaceY - GameConfig.TerrainWaterDepth then
 		return
 	end
 
@@ -273,13 +273,13 @@ local function updateDive(player: Player, state: DiveState, dt: number)
 	player:SetAttribute("Hull", math.floor(state.HullHealth * 100) / 100)
 end
 
--- Quem cair na água sem submarino volta para a ilha.
+-- Dá para nadar na água de cima, mas quem afundar demais sem submarino volta para a ilha.
 local function rescueSwimmers()
 	for _, player in Players:GetPlayers() do
 		if not states[player] then
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if character and root and root.Position.Y < GameConfig.SurfaceY - 8 then
+			if character and root and root.Position.Y < GameConfig.SurfaceY - GameConfig.TerrainWaterDepth - 6 then
 				character:PivotTo(GameConfig.SpawnCFrame)
 				root.AssemblyLinearVelocity = Vector3.zero
 			end

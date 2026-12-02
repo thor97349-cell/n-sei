@@ -63,6 +63,9 @@ Também dá para descer andando para frente com a câmera apontada para baixo.
 ```
 roblox/
 ├── default.project.json      # mapa do Rojo: pasta -> lugar no Studio
+├── blender/
+│   ├── gerar_modelos.py      # gera todos os modelos 3D no Blender
+│   └── Abismo_Assets.glb     # modelos prontos para importar no Studio
 ├── src/shared/               # ReplicatedStorage.Shared (servidor e cliente)
 │   ├── Config/               # ⚙️ BALANCEAMENTO: mexa aqui
 │   │   ├── GameConfig.luau   #   regras gerais, evento, profundidade
@@ -71,6 +74,7 @@ roblox/
 │   │   ├── Upgrades.luau     #   melhorias e preços
 │   │   ├── Zones.luau        #   zonas, cores e atmosfera
 │   │   └── Sounds.luau       #   🔊 IDs dos sons (você preenche)
+│   ├── Assets.luau           # acha e encaixa os modelos do Blender
 │   ├── CreatureVisuals.luau  # monta o visual das criaturas
 │   ├── Remotes.luau          # comunicação cliente <-> servidor
 │   ├── World.luau            # formato do fosso
@@ -78,7 +82,7 @@ roblox/
 ├── src/server/               # ServerScriptService.Server
 │   ├── Main.server.luau
 │   └── Services/
-│       ├── WorldBuilder      # gera ilha, píer e o fosso de 2.600 m
+│       ├── WorldBuilder      # gera ilha (Terrain), mar, píer e o fosso de 2.600 m
 │       ├── DataService       # salvar/carregar (DataStore)
 │       ├── DiveService       # mergulho, oxigênio, pressão, venda, anti-trapaça
 │       ├── CreatureService   # nascimento, natação e captura das criaturas
@@ -89,6 +93,8 @@ roblox/
     ├── Main.client.luau
     ├── UI/Kit.luau           # componentes de interface
     └── Controllers/
+        ├── IntroController       # abertura cinematográfica
+        ├── AmbientController     # sombra gigante nadando embaixo do píer
         ├── SubmarineController   # pilotagem (PC, celular, controle)
         ├── AtmosphereController  # escuridão, neblina e partículas por profundidade
         ├── HUDController         # HUD, alertas, notificações, resultado
@@ -101,14 +107,27 @@ O cliente só pilota e mostra a interface, então trapaceiros não conseguem dar
 
 ---
 
-## Trocando os modelos provisórios pelos seus (Blender)
+## Modelos 3D (Blender) 🎨
 
-As criaturas e o submarino são montados com peças simples por enquanto. Para usar um modelo seu:
+Os modelos (submarino, 24 criaturas, palmeiras e rochas) são gerados pelo script
+`blender/gerar_modelos.py` e já vêm prontos em **`blender/Abismo_Assets.glb`**.
+Sem eles o jogo usa versões provisórias feitas de peças.
 
-1. No Studio, crie as pastas **ReplicatedStorage > Assets > Creatures**.
-2. Importe o modelo (**Avatar > Import 3D** ou **File > Import 3D**).
-3. Coloque-o dentro de `Creatures` com o **nome igual ao Id** da criatura (ex: `PeixeBolha`).
-4. Defina o **PrimaryPart** do modelo e deixe a frente virada para **-Z**.
+### Colocar os modelos no jogo (uma vez só)
+1. No Roblox Studio, com o jogo aberto: aba **Home** (ou **Avatar**) > **Import 3D**.
+2. Escolha o arquivo `Abismo_Assets.glb`.
+3. Na janela do importador, deixe **"Merge meshes" / "Juntar malhas" DESLIGADO** e clique em **Import**.
+4. No **Explorer**, o modelo importado aparece no Workspace com o nome `Abismo_Assets`.
+   **Arraste ele para dentro de `ReplicatedStorage`** e **renomeie para `Assets`**.
+5. Salve (Ctrl+S) e aperte **Play**. O jogo acha cada modelo pelo nome sozinho.
 
-O jogo usa o seu modelo automaticamente; se não achar, usa o provisório.
-Os Ids estão em `src/shared/Config/Creatures.luau`.
+> Se as criaturas nadarem de costas, mude `AssetYawOffset` para `180` em
+> `src/shared/Config/GameConfig.luau`.
+
+### Editar os modelos no Blender
+1. Abra o Blender > aba **Scripting** > **Open** > `gerar_modelos.py` > **Run Script** (▶).
+2. Todos os modelos aparecem na cena, e um novo `Abismo_Assets.glb` é salvo na mesma
+   pasta do seu `.blend` (salve o .blend antes) ou na sua pasta de usuário.
+3. Mude cores e formas no script (lista `CREATURES` lá embaixo) ou esculpa à mão por cima.
+   **Não mude os nomes dos objetos**, porque é por eles que o jogo encontra cada modelo.
+4. Para atualizar no jogo: apague o `Assets` antigo do ReplicatedStorage e importe de novo.
