@@ -47,8 +47,9 @@ GameConfig.Event = {
 
 -- Visual
 GameConfig.ShowIntro = true -- abertura cinematográfica ao entrar no jogo
--- Se os modelos do Blender aparecerem nadando de costas no Roblox, troque para 180.
-GameConfig.AssetYawOffset = 0
+-- Giro dos modelos do Blender. Com o importador do Studio (.glb) a frente fica virada: 180.
+-- Se algum dia aparecerem nadando de costas, troque entre 0 e 180.
+GameConfig.AssetYawOffset = 180
 
 -- Dados
 GameConfig.DataStoreName = "AbismoData_v1"
