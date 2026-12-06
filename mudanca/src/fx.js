@@ -63,11 +63,29 @@ export function confetti(pos, count = 120) {
   }
 }
 
+// Melancia estourando: pedaços vermelhos e verdes.
+export function splat(pos) {
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 2 + Math.random() * 4;
+    spawn({
+      pos: new THREE.Vector3(pos.x, pos.y + 0.2, pos.z),
+      vel: new THREE.Vector3(Math.cos(a) * sp, 2 + Math.random() * 4, Math.sin(a) * sp),
+      color: i % 4 === 0 ? 0x2d6a4f : i % 4 === 1 ? 0x111111 : 0xff4d6d,
+      size: 0.06 + Math.random() * 0.1,
+      life: 0.8 + Math.random() * 0.5,
+      gravity: -14,
+      shape: 'cube',
+      spin: 8,
+    });
+  }
+}
+
 export function windStreaks(center, dir) {
   for (let i = 0; i < 25; i++) {
     spawn({
-      pos: new THREE.Vector3(center.x - dir * (8 + Math.random() * 4), center.y + Math.random() * 4, center.z + (Math.random() - 0.5) * 14),
-      vel: new THREE.Vector3(dir * (14 + Math.random() * 6), (Math.random() - 0.5), 0),
+      pos: new THREE.Vector3(center.x + (Math.random() - 0.5) * 16, center.y + Math.random() * 4, center.z - dir * (6 + Math.random() * 3)),
+      vel: new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), dir * (14 + Math.random() * 6)),
       color: i % 3 ? 0xffffff : 0x7ed957,
       size: 0.06 + Math.random() * 0.05,
       life: 1.2,

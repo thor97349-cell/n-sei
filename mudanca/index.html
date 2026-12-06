@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mudança!</title>
+    <title>Mudança no Morro</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -11,47 +11,103 @@
 
     <div id="hud" class="hidden">
       <div class="card hud-left">
-        <div class="hud-title">Entrega <span id="hud-n">1</span>: <span id="hud-item">Sofá</span></div>
-        <div class="hud-row">Vale <b id="hud-value">R$ 300</b></div>
+        <div class="hud-title" id="hud-item">Sofá</div>
         <div class="bar"><div id="hud-integrity" class="bar-fill"></div></div>
         <div class="hud-small" id="hud-integrity-text">Inteiro: 100%</div>
+        <div class="hud-row">
+          <span id="hud-time">0:00</span>
+          <span id="hud-falls">Quedas: 0</span>
+        </div>
       </div>
+      <div class="tier-pill" id="hud-tier">Trecho 1/8</div>
       <div class="card hud-right">
-        <div class="hud-small">No bolso</div>
-        <div class="money" id="hud-money">R$ 0</div>
-        <div class="hud-small danger">caiu = perde tudo</div>
+        <div class="height-col">
+          <div class="height-track">
+            <div class="height-fill" id="hud-height-fill"></div>
+            <div class="height-best hidden" id="hud-height-best" title="seu recorde"></div>
+          </div>
+        </div>
+        <div>
+          <div class="hud-small">Altura</div>
+          <div class="height-num" id="hud-height">0 m</div>
+          <div class="hud-small">de 32 m</div>
+        </div>
       </div>
-      <div id="hud-modifier" class="modifier hidden"></div>
+      <div class="hint">Esc pausa</div>
     </div>
 
+    <div id="chat"></div>
     <div id="popups"></div>
 
-    <div id="screen-title" class="screen">
+    <div id="screen-title" class="screen hidden">
       <div class="panel">
-        <h1>MUDANÇA!</h1>
-        <p class="tagline">Leve o móvel até a casa do cliente.<br />Se alguém cair, <b>perde tudo</b>.</p>
-        <div class="buttons">
+        <h1>MUDANÇA<br /><span>no Morro</span></h1>
+        <p class="tagline">Leve o móvel até a casa da Dona Cleide, lá no alto.<br /><b>Sem checkpoint.</b> Caiu, desceu.</p>
+        <div class="label">Quem vai</div>
+        <div class="choice">
           <button data-players="1">1 jogador</button>
-          <button data-players="2" class="primary">2 jogadores (mesmo teclado)</button>
+          <button data-players="2">2 jogadores</button>
         </div>
+        <div class="label">O que vai levar</div>
+        <div class="choice items">
+          <button data-item="sofa" data-hint="normal">Sofá<small>normal</small></button>
+          <button data-item="geladeira" data-hint="tomba fácil">Geladeira<small>tomba fácil</small></button>
+          <button data-item="aquario" data-hint="frágil">Aquário<small>frágil</small></button>
+          <button data-item="piano" data-hint="boa sorte">Piano<small>boa sorte</small></button>
+        </div>
+        <button id="btn-start" class="primary big-btn">Começar a mudança</button>
         <div class="controls">
-          <div><b>Jogador 1</b><br />WASD andar · Espaço pular · E agarrar/soltar</div>
-          <div><b>Jogador 2</b><br />Setas andar · Enter pular · Shift direito agarrar/soltar</div>
+          <div><b>Jogador 1:</b> WASD anda · Espaço pula · E agarra/solta</div>
+          <div><b>Jogador 2:</b> Setas anda · Enter pula · Shift direito agarra/solta</div>
           <div class="hud-small">Controle também funciona: analógico, A pula, X agarra.</div>
         </div>
-        <div class="record" id="record"></div>
+      </div>
+    </div>
+
+    <div id="screen-intro" class="screen hidden">
+      <div class="panel intro">
+        <div class="intro-card">
+          <div class="intro-kicker">Segunda-feira, 7h da manhã</div>
+          <h2>Primeiro dia na Mudanças Rapidinho Ltda.</h2>
+          <p>O chefe, Seu Jurandir, te entrega a chave do caminhão e um único conselho: "não olha pra baixo".</p>
+        </div>
+        <div class="intro-card hidden">
+          <div class="intro-kicker">O serviço</div>
+          <h2>A Dona Cleide mora no alto do Morro do Sobe e Desce.</h2>
+          <p>Não tem elevador. Não tem estrada. Só ladeira, laje, um cachorro caramelo e fé.</p>
+        </div>
+        <div class="intro-card hidden">
+          <div class="intro-kicker">Regras da firma</div>
+          <h2>Sem checkpoint. Quebrou, pagou.</h2>
+          <p>Se cair, você despenca de verdade e sobe tudo de novo. Se o móvel virar farofa, perde tudo e volta lá pra rua.</p>
+        </div>
+        <div class="buttons row">
+          <button id="btn-intro-skip">Pular</button>
+          <button id="btn-intro-next" class="primary">Próximo</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-pause" class="screen hidden">
+      <div class="panel">
+        <h1 class="small-h">PAUSA</h1>
+        <p>O Seu Jurandir tá contando os minutos.</p>
+        <div class="buttons">
+          <button id="btn-resume" class="primary">Continuar</button>
+          <button id="btn-restart">Recomeçar lá de baixo</button>
+          <button id="btn-pause-menu">Menu</button>
+        </div>
       </div>
     </div>
 
     <div id="screen-win" class="screen hidden">
       <div class="panel">
         <h1 class="good">ENTREGUE!</h1>
-        <p id="win-text"></p>
-        <p class="money big" id="win-money"></p>
-        <p class="hud-small">Continuar arrisca tudo que está no bolso.</p>
+        <p id="win-line" class="quote"></p>
+        <div id="win-stats" class="stats"></div>
         <div class="buttons">
-          <button id="btn-continue" class="primary">Próxima entrega (arriscar)</button>
-          <button id="btn-cashout">Sair com o dinheiro</button>
+          <button id="btn-win-again" class="primary">Subir de novo</button>
+          <button id="btn-win-menu">Trocar de móvel</button>
         </div>
       </div>
     </div>
@@ -60,21 +116,11 @@
       <div class="panel">
         <h1 class="bad">PERDEU TUDO</h1>
         <p id="lose-reason"></p>
-        <p class="money big lost" id="lose-money"></p>
-        <p class="hud-small" id="lose-detail"></p>
+        <p class="hud-small" id="lose-stats"></p>
+        <p class="quote">Seu Jurandir: "Vai descontar, viu?"</p>
         <div class="buttons">
-          <button id="btn-retry" class="primary">Tentar de novo</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="screen-cashout" class="screen hidden">
-      <div class="panel">
-        <h1 class="good">APOSENTOU!</h1>
-        <p class="money big" id="cashout-money"></p>
-        <p id="cashout-record"></p>
-        <div class="buttons">
-          <button id="btn-again" class="primary">Jogar de novo</button>
+          <button id="btn-retry" class="primary">Do começo (sem checkpoint, lembra?)</button>
+          <button id="btn-lose-menu">Menu</button>
         </div>
       </div>
     </div>

@@ -23,10 +23,10 @@ html, body {
 }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
-.hud-left { position: absolute; top: 16px; left: 16px; min-width: 230px; }
-.hud-right { position: absolute; top: 16px; right: 16px; text-align: right; }
+.hud-left { position: absolute; top: 16px; left: 16px; min-width: 220px; }
+.hud-right { position: absolute; top: 16px; right: 16px; display: flex; gap: 12px; align-items: stretch; }
 .hud-title { font-weight: 800; font-size: 18px; }
-.hud-row { margin: 4px 0 8px; }
+.hud-row { display: flex; justify-content: space-between; margin-top: 8px; font-weight: 700; font-size: 15px; }
 .hud-small { font-size: 13px; opacity: 0.8; }
 .danger { color: #d6323a; font-weight: 700; opacity: 1; }
 .money { font-size: 30px; font-weight: 900; color: #1f9d55; }
@@ -65,7 +65,9 @@ html, body {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(43, 33, 64, 0.35);
 }
+/* painel */
 .panel {
+  max-height: 96vh; overflow-y: auto;
   background: #fffdf5; border: 5px solid #2b2140; border-radius: 24px;
   box-shadow: 0 8px 0 #2b2140; padding: 28px 36px; text-align: center; max-width: 560px;
   animation: panel-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
@@ -97,3 +99,51 @@ button:active { transform: translateY(3px); box-shadow: 0 2px 0 #2b2140; }
 button.primary { background: #ffd23f; }
 .controls { display: grid; gap: 8px; font-size: 14px; text-align: left; background: #f3ecdb; border-radius: 12px; padding: 12px; }
 .record { margin-top: 14px; font-weight: 700; color: #1f9d55; }
+
+.hud-left .bar { margin-top: 6px; }
+.height-num { font-size: 30px; font-weight: 900; color: #ff8c42; line-height: 1.1; }
+.height-col { display: flex; }
+.height-track { position: relative; width: 14px; height: 84px; background: #e4ddcc; border: 3px solid #2b2140; border-radius: 10px; overflow: hidden; }
+.height-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#ffd23f, #ff8c42); transition: height 0.15s; }
+.height-best { position: absolute; left: -2px; right: -2px; height: 3px; background: #d6323a; }
+.tier-pill {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+  background: #fffdf5; border: 4px solid #2b2140; border-radius: 999px; box-shadow: 0 4px 0 #2b2140;
+  padding: 6px 18px; font-weight: 900; white-space: nowrap;
+}
+.hint { position: absolute; bottom: 12px; right: 16px; font-size: 13px; font-weight: 700; color: #2b2140; opacity: 0.6; }
+
+#chat { position: fixed; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: min(360px, 80vw); }
+.msg {
+  background: #dcf8c6; border: 3px solid #2b2140; border-radius: 14px 14px 14px 4px; box-shadow: 0 4px 0 #2b2140;
+  padding: 8px 12px; font-size: 15px; animation: msg-in 0.3s cubic-bezier(0.2, 1.5, 0.4, 1); transition: opacity 0.5s, transform 0.5s;
+}
+.msg.client { background: #fff3b0; }
+.msg b { display: block; font-size: 12px; opacity: 0.75; }
+.msg.out { opacity: 0; transform: translateX(-30px); }
+@keyframes msg-in { from { transform: translateY(20px) scale(0.8); opacity: 0; } }
+
+h1 span { font-size: 0.55em; color: #ffd23f; }
+h1.small-h { font-size: 48px; }
+.label { font-weight: 800; margin: 14px 0 6px; text-align: left; font-size: 14px; }
+.choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.choice.items { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.choice button { padding: 10px 6px; font-size: 16px; }
+.choice button small { display: block; font-size: 12px; font-weight: 700; opacity: 0.7; }
+.choice button.selected { background: #ffd23f; transform: translateY(2px); box-shadow: 0 3px 0 #2b2140; }
+.big-btn { width: 100%; margin: 18px 0 14px; font-size: 20px; }
+.buttons.row { flex-direction: row; justify-content: center; }
+.buttons.row button { min-width: 140px; }
+.intro { max-width: 520px; }
+.intro-card { animation: panel-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.intro-kicker { font-weight: 800; color: #ff8c42; font-size: 14px; }
+h2 { font-size: 30px; line-height: 1.1; margin: 8px 0 12px; }
+.intro p, .tagline { font-size: 17px; }
+.quote { font-style: italic; font-size: 17px; }
+.stats { display: grid; gap: 4px; text-align: left; background: #f3ecdb; border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+.stats div { display: flex; justify-content: space-between; gap: 16px; }
+@media (max-width: 600px) {
+  .choice.items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  h1 { font-size: 46px; }
+  .panel { padding: 20px; margin: 10px; }
+}

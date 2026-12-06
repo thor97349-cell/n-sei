@@ -2,12 +2,22 @@
 
 const keys = new Set();
 const pressedThisFrame = new Set();
+const handlers = new Map();
+
+// Atalho de tecla única (ex.: Esc para pausar).
+export function onKey(code, fn) {
+  handlers.set(code, fn);
+}
 
 window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.code)) {
     e.preventDefault();
   }
-  if (!keys.has(e.code)) pressedThisFrame.add(e.code);
+  if (!keys.has(e.code)) {
+    pressedThisFrame.add(e.code);
+    const h = handlers.get(e.code);
+    if (h) h();
+  }
   keys.add(e.code);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));

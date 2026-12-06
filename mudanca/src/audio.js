@@ -102,6 +102,15 @@ export const sfx = {
     tone({ type: 'square', from: 988, dur: 0.07, vol: 0.1 });
     tone({ type: 'square', from: 1319, dur: 0.25, vol: 0.1, delay: 0.07 });
   },
+  ping() {
+    // Notificação de mensagem no celular
+    tone({ type: 'sine', from: 1320, dur: 0.08, vol: 0.08 });
+    tone({ type: 'sine', from: 1760, dur: 0.12, vol: 0.08, delay: 0.09 });
+  },
+  bark() {
+    tone({ type: 'sawtooth', from: 520, to: 300, dur: 0.09, vol: 0.14 });
+    tone({ type: 'sawtooth', from: 560, to: 320, dur: 0.1, vol: 0.14, delay: 0.16 });
+  },
   wind() {
     noise({ dur: 1.5, vol: 0.12, freq: 400 });
   },
