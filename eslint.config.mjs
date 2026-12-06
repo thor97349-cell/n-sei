@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // ffmpeg.wasm gerado pelo Emscripten, copiado de node_modules no install/build.
     "public/editor/vendor/**",
+    // Jogo Mudança!: projeto Vite à parte, e o build dele em public/mudanca.
+    "mudanca/**",
+    "public/mudanca/**",
   ]),
 ]);
 

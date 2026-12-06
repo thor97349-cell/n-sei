@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mudança!</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="card hud-left">
+        <div class="hud-title">Entrega <span id="hud-n">1</span>: <span id="hud-item">Sofá</span></div>
+        <div class="hud-row">Vale <b id="hud-value">R$ 300</b></div>
+        <div class="bar"><div id="hud-integrity" class="bar-fill"></div></div>
+        <div class="hud-small" id="hud-integrity-text">Inteiro: 100%</div>
+      </div>
+      <div class="card hud-right">
+        <div class="hud-small">No bolso</div>
+        <div class="money" id="hud-money">R$ 0</div>
+        <div class="hud-small danger">caiu = perde tudo</div>
+      </div>
+      <div id="hud-modifier" class="modifier hidden"></div>
+    </div>
+
+    <div id="popups"></div>
+
+    <div id="screen-title" class="screen">
+      <div class="panel">
+        <h1>MUDANÇA!</h1>
+        <p class="tagline">Leve o móvel até a casa do cliente.<br />Se alguém cair, <b>perde tudo</b>.</p>
+        <div class="buttons">
+          <button data-players="1">1 jogador</button>
+          <button data-players="2" class="primary">2 jogadores (mesmo teclado)</button>
+        </div>
+        <div class="controls">
+          <div><b>Jogador 1</b><br />WASD andar · Espaço pular · E agarrar/soltar</div>
+          <div><b>Jogador 2</b><br />Setas andar · Enter pular · Shift direito agarrar/soltar</div>
+          <div class="hud-small">Controle também funciona: analógico, A pula, X agarra.</div>
+        </div>
+        <div class="record" id="record"></div>
+      </div>
+    </div>
+
+    <div id="screen-win" class="screen hidden">
+      <div class="panel">
+        <h1 class="good">ENTREGUE!</h1>
+        <p id="win-text"></p>
+        <p class="money big" id="win-money"></p>
+        <p class="hud-small">Continuar arrisca tudo que está no bolso.</p>
+        <div class="buttons">
+          <button id="btn-continue" class="primary">Próxima entrega (arriscar)</button>
+          <button id="btn-cashout">Sair com o dinheiro</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-lose" class="screen hidden">
+      <div class="panel">
+        <h1 class="bad">PERDEU TUDO</h1>
+        <p id="lose-reason"></p>
+        <p class="money big lost" id="lose-money"></p>
+        <p class="hud-small" id="lose-detail"></p>
+        <div class="buttons">
+          <button id="btn-retry" class="primary">Tentar de novo</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-cashout" class="screen hidden">
+      <div class="panel">
+        <h1 class="good">APOSENTOU!</h1>
+        <p class="money big" id="cashout-money"></p>
+        <p id="cashout-record"></p>
+        <div class="buttons">
+          <button id="btn-again" class="primary">Jogar de novo</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

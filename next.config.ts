@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
     return [
       // Editor de vídeos FoodCreator: página estática em public/editor/.
       { source: "/editor", destination: "/editor/index.html" },
+      // Jogo Mudança!: build do Vite (pasta mudanca/) gerado em public/mudanca/.
+      { source: "/mudanca", destination: "/mudanca/index.html" },
     ];
   },
   headers() {

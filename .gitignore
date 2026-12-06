@@ -42,3 +42,7 @@ next-env.d.ts
 
 # ffmpeg.wasm copiado de node_modules no build (scripts/copy-ffmpeg-core.mjs)
 /public/editor/vendor/
+
+# Jogo Mudança!: dependências e build do Vite (gerado no prebuild)
+/mudanca/node_modules/
+/public/mudanca/

@@ -1,0 +1,108 @@
+// Efeitos sonoros sintetizados na hora (Web Audio), sem arquivos de áudio.
+
+let ctx = null;
+let master = null;
+
+export function unlockAudio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+function tone({ type = 'sine', from = 440, to = from, dur = 0.2, vol = 0.3, delay = 0 }) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(g).connect(master);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+function noise({ dur = 0.2, vol = 0.3, freq = 1200, delay = 0 }) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(filter).connect(g).connect(master);
+  src.start(t);
+}
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+export const sfx = {
+  jump(pitch = 1) {
+    tone({ type: 'square', from: 260 * pitch, to: 520 * pitch, dur: 0.12, vol: 0.12 });
+  },
+  hup(pitch = 1) {
+    // "Hup!" de esforço ao agarrar.
+    tone({ type: 'sawtooth', from: 180 * pitch, to: 120 * pitch, dur: 0.09, vol: 0.12 });
+  },
+  release() {
+    tone({ type: 'triangle', from: 500, to: 300, dur: 0.08, vol: 0.1 });
+  },
+  thud(strength = 1) {
+    const s = Math.min(1, strength);
+    noise({ dur: 0.15 + 0.15 * s, vol: 0.15 + 0.35 * s, freq: 500 + 300 * s });
+    tone({ type: 'sine', from: 120, to: 50, dur: 0.2, vol: 0.25 * s });
+  },
+  crack() {
+    noise({ dur: 0.35, vol: 0.45, freq: 3000 });
+    tone({ type: 'square', from: 900, to: 200, dur: 0.15, vol: 0.12 });
+  },
+  boing() {
+    tone({ type: 'sine', from: 180, to: 520, dur: 0.25, vol: 0.25 });
+    tone({ type: 'sine', from: 520, to: 300, dur: 0.2, vol: 0.15, delay: 0.2 });
+  },
+  ouch(pitch = 1) {
+    tone({ type: 'sawtooth', from: 620 * pitch, to: 240 * pitch, dur: 0.25, vol: 0.13 });
+  },
+  scream() {
+    // "AAAAAAA" caindo no abismo.
+    const p = rand(0.9, 1.2);
+    tone({ type: 'sawtooth', from: 700 * p, to: 120 * p, dur: 1.6, vol: 0.14 });
+    tone({ type: 'square', from: 706 * p, to: 125 * p, dur: 1.6, vol: 0.06 });
+  },
+  smash() {
+    noise({ dur: 0.9, vol: 0.6, freq: 2500 });
+    tone({ type: 'sine', from: 90, to: 30, dur: 0.6, vol: 0.4 });
+    for (let i = 0; i < 5; i++) tone({ type: 'triangle', from: rand(1500, 3500), to: rand(800, 1500), dur: 0.08, vol: 0.06, delay: 0.05 + i * 0.07 });
+  },
+  sadTrombone() {
+    [392, 370, 349, 330].forEach((f, i) => {
+      tone({ type: 'sawtooth', from: f, to: i === 3 ? f * 0.85 : f, dur: i === 3 ? 0.9 : 0.4, vol: 0.13, delay: i * 0.42 });
+    });
+  },
+  win() {
+    [523, 659, 784, 1047].forEach((f, i) => tone({ type: 'square', from: f, dur: 0.18, vol: 0.12, delay: i * 0.1 }));
+    tone({ type: 'triangle', from: 1047, to: 1050, dur: 0.6, vol: 0.12, delay: 0.4 });
+  },
+  coin() {
+    tone({ type: 'square', from: 988, dur: 0.07, vol: 0.1 });
+    tone({ type: 'square', from: 1319, dur: 0.25, vol: 0.1, delay: 0.07 });
+  },
+  wind() {
+    noise({ dur: 1.5, vol: 0.12, freq: 400 });
+  },
+};

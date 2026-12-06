@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/copy-ffmpeg-core.mjs",
+    "prebuild": "node scripts/copy-ffmpeg-core.mjs && npm --prefix mudanca ci && npm --prefix mudanca run build",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test:editor": "node --test tests/editor/pipeline.test.mjs tests/editor/wasm-node.test.mjs",
-    "postinstall": "node scripts/copy-ffmpeg-core.mjs"
+    "postinstall": "node scripts/copy-ffmpeg-core.mjs",
+    "build:mudanca": "npm --prefix mudanca run build"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",
