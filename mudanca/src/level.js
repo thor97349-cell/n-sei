@@ -327,7 +327,7 @@ export function buildLevel(R, world, root) {
   // Postes com fiação embolada subindo o morro
   const wireMat = col(0x222222);
   // Só nas laterais, pra fiação não ficar na frente da câmera
-  const poles = [-30, -21, 21, 30];
+  const poles = [-36, -28, 28, 36];
   for (const px of poles) {
     add(new THREE.CylinderGeometry(0.1, 0.14, 8, 6), col(0x9a9a9a), px, 4, 4.5);
     deco(px, 7.6, 4.5, 0.7, 0.05, 0.05, col(0x777777));
@@ -342,7 +342,7 @@ export function buildLevel(R, world, root) {
     for (const dy of [0, -0.25, -0.5]) wire(new THREE.Vector3(poles[i], 7.6 + dy, 4.5), new THREE.Vector3(poles[i + 1], 7.6 + dy, 4.5), 0.8);
   }
   // Gatos de luz subindo pelas casinhas do lado
-  for (const px of [-21, 21]) {
+  for (const px of [-28, 28]) {
     for (let j = 0; j < 4; j++) {
       const k = 1 + Math.floor(rng() * 4);
       wire(new THREE.Vector3(px, 7.5 - j * 0.1, 4.5), new THREE.Vector3(Math.sign(px) * (L + 1 + rng() * 3), yOf(k) - 0.5 + rng(), zOf(k)), 0.7);
@@ -443,6 +443,13 @@ export function buildLevel(R, world, root) {
   for (const dz of [-1, 1]) deco(liftX, (liftBottom + H) / 2 + 3, zOf(5) + dz * (D / 2 + 0.1), 0.08, (liftBottom + H) / 2 + 3, 0.08, col(0xff5a5f));
   deco(liftX, liftBottom + H + 3, zOf(5), 0.08, 0.08, D / 2 + 0.2, col(0xff5a5f));
   for (const [s, side] of [[13, 1], [17, -1], [21, 1]]) staticBox(xOf(5, s), surfaceY(5, 14) + 0.3, zOf(5) + side * 1.4, 0.5, 0.3, 0.6, col(0xb5543c));
+  // Parede do poço lisa (sem atrito): quem empurra o móvel contra ela não trava o elevador
+  world.createCollider(
+    R.ColliderDesc.cuboid(0.02, H / 2, D / 2)
+      .setTranslation(xOf(5, 10) - dirOf(5) * 0.02, liftBottom + H / 2, zOf(5))
+      .setFriction(0)
+      .setFrictionCombineRule(R.CoefficientCombineRule.Min),
+  );
   const dynamics = [{ body: liftBody, mesh: lift }];
   let liftTime = 0;
 
@@ -496,7 +503,8 @@ export function buildLevel(R, world, root) {
     else if (u < 0.75) f = 1;
     else f = 1 - (u - 0.75) / 0.25;
     f = f * f * (3 - 2 * f);
-    liftBody.setNextKinematicTranslation({ x: liftX, y: liftBottom - 0.2 + f * H, z: zOf(5) });
+    // Para 5 cm acima do piso de cima: o móvel desliza pra fora sem enganchar na quina
+    liftBody.setNextKinematicTranslation({ x: liftX, y: liftBottom - 0.2 + f * (H + 0.05), z: zOf(5) });
 
     dog.update(dt, actors, hits);
 
