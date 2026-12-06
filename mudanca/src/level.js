@@ -1,8 +1,10 @@
 // O Morro do Sobe e Desce: 8 trechos em zigue-zague, um atrás e acima do outro.
 // Cada trecho é um bloco sólido até o chão (as casinhas coloridas do morro).
-// Caiu pela frente: desce um ou mais trechos. Caiu pelos lados: volta pra rua.
+// Cada trecho: patamar (onde chega do trecho de baixo), ladeira, parte de cima com
+// o obstáculo e, no fim, a área livre da curva pro trecho seguinte.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { plaster, concrete, cobble, asphalt, waves, roofTiles, wood, boxGeo, texMat } from './textures.js';
 
 const mats = new Map();
 export function mat(color, opts = {}) {
@@ -23,63 +25,90 @@ export function mulberry32(a) {
   };
 }
 
-// Geometria do morro
-export const L = 12; // meio comprimento de cada trecho (24 m)
-export const D = 3.6; // profundidade de cada trecho
+// ── Geometria do morro ──────────────────────────────────────────────
+export const L = 15; // meio comprimento de cada trecho (30 m)
+export const D = 4.4; // profundidade de cada trecho
 export const H = 4; // quanto cada trecho sobe
-export const TOP_Y = 8 * H;
+export const N = 8;
+export const TOP_Y = N * H;
+const LOW = 6; // patamar
+const RAMP_END = 16; // ladeira de 6 a 16
+const TURN = 24; // de 24 a 30: área livre da curva
+const RAIL_TIERS = 4; // trechos com mureta nas pontas (os primeiros, pra aprender)
 
 export const TIERS = [
   { name: 'Rua da Feira', color: 0xff8fab },
   { name: 'Ladeira das Melancias', color: 0xffd166 },
   { name: 'Escadaria Colorida', color: 0x2ec4b6 },
-  { name: 'Lajes', color: 0x4cc9f0 },
+  { name: 'Lajes', color: 0x5bc0eb },
   { name: 'Varal da Ventania', color: 0xb388eb },
   { name: 'Obra do Vizinho', color: 0xff9f1c },
   { name: 'Tábua Bamba', color: 0xf28482 },
-  { name: 'Portão da Dona Cleide', color: 0x90be6d },
+  { name: 'Portão da Dona Cleide', color: 0x9bd770 },
 ];
 
-const dirOf = (k) => (k % 2 === 0 ? 1 : -1);
+export const dirOf = (k) => (k % 2 === 0 ? 1 : -1);
 export const xOf = (k, s) => dirOf(k) * (s - L);
 export const sOf = (k, x) => dirOf(k) * x + L;
 export const zOf = (k) => -k * D;
 const yOf = (k) => k * H;
 
-// Perfil de cada trecho ao longo do caminho (s vai de 0 a 24).
 function profile(k) {
   const y = yOf(k);
-  const low = { type: 'flat', s0: 0, s1: 4, y };
-  const ramp = { type: 'ramp', s0: 4, s1: 14, y0: y, y1: y + H };
+  const low = { type: 'flat', s0: 0, s1: LOW, y };
+  const ramp = { type: 'ramp', s0: LOW, s1: RAMP_END, y0: y, y1: y + H };
   const high = (s0, s1) => ({ type: 'flat', s0, s1, y: y + H });
-  if (k === 3) {
-    return [low, ramp, high(14, 16), { type: 'pit', s0: 16, s1: 17.3, y: y + H - 1 }, high(17.3, 20),
-      { type: 'pit', s0: 20, s1: 21.3, y: y + H - 1 }, high(21.3, 24)];
-  }
-  if (k === 5) {
-    return [low, { type: 'pit', s0: 4, s1: 8, y: y - 0.4, shaft: true }, high(8, 24)];
-  }
-  if (k === 6) {
-    return [low, ramp, high(14, 15), { type: 'slide', s0: 15, s1: 21, yBack: y + H - 1, yFront: y + H - 2.3 }, high(21, 24)];
-  }
-  return [low, ramp, high(14, 24)];
+  const pit = (s0, s1) => ({ type: 'pit', s0, s1, y: y + H - 0.9 });
+  if (k === 3) return [low, ramp, high(16, 17.5), pit(17.5, 18.8), high(18.8, 21), pit(21, 22.3), high(22.3, 30)];
+  if (k === 5) return [low, { type: 'pit', s0: LOW, s1: 10, y: y - 0.4 }, high(10, 30)];
+  if (k === 6) return [low, ramp, high(16, 17), { type: 'slide', s0: 17, s1: 23, yBack: y + H - 0.9, yFront: y + H - 2.2 }, high(23, 30)];
+  return [low, ramp, high(RAMP_END, 30)];
 }
 
 // Altura do chão do trecho k no ponto s (sem contar buracos).
 export function surfaceY(k, s) {
   const y = yOf(k);
-  if (s <= 4) return y;
-  if (k === 5) return s < 8 ? y : y + H;
-  if (s >= 14) return y + H;
-  return y + ((s - 4) / 10) * H;
+  if (k === 5) return s < 10 ? y : y + H;
+  if (s <= LOW) return y;
+  if (s >= RAMP_END) return y + H;
+  return y + ((s - LOW) / (RAMP_END - LOW)) * H;
 }
 
-// Em qual trecho está um ponto (pelo z).
 export function tierAt(z) {
-  return THREE.MathUtils.clamp(Math.round(-z / D), 0, 7);
+  return THREE.MathUtils.clamp(Math.round(-z / D), 0, N - 1);
+}
+
+// Setas pintadas no chão
+function arrowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255, 210, 63, 0.95)';
+  g.beginPath();
+  g.moveTo(20, 30);
+  g.lineTo(70, 64);
+  g.lineTo(20, 98);
+  g.lineTo(20, 78);
+  g.lineTo(44, 64);
+  g.lineTo(20, 50);
+  g.closePath();
+  g.fill();
+  g.beginPath();
+  g.moveTo(62, 30);
+  g.lineTo(112, 64);
+  g.lineTo(62, 98);
+  g.lineTo(62, 78);
+  g.lineTo(86, 64);
+  g.lineTo(62, 50);
+  g.closePath();
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 export function buildLevel(R, world, root) {
+  const rng = mulberry32(11);
   const add = (geo, material, x, y, z, { cast = true, rot = null } = {}) => {
     const m = new THREE.Mesh(geo, material);
     m.position.set(x, y, z);
@@ -89,209 +118,316 @@ export function buildLevel(R, world, root) {
     root.add(m);
     return m;
   };
-  const staticBox = (x, y, z, hx, hy, hz, color, { friction = 0.9, rot = null, visible = true, cast = true } = {}) => {
+  const collider = (x, y, z, hx, hy, hz, { friction = 0.9, rot = null } = {}) => {
     const desc = R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(friction);
     if (rot) desc.setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)));
     world.createCollider(desc);
-    if (visible) return add(new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2), mat(color), x, y, z, { rot, cast });
-    return null;
   };
-  const decoBox = (x, y, z, hx, hy, hz, color, opts = {}) => add(new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2), mat(color, opts.mat || {}), x, y, z, opts);
-  const hull = (pts, color, friction = 0.9) => {
+  const staticBox = (x, y, z, hx, hy, hz, material, opts = {}) => {
+    collider(x, y, z, hx, hy, hz, opts);
+    return add(boxGeo(hx * 2, hy * 2, hz * 2, opts.uv || 2), material, x, y, z, opts);
+  };
+  const deco = (x, y, z, hx, hy, hz, material, opts = {}) => add(boxGeo(hx * 2, hy * 2, hz * 2, opts.uv || 2), material, x, y, z, opts);
+  const col = (c, o) => mat(c, o);
+  const hull = (pts, material, friction = 0.9) => {
     world.createCollider(R.ColliderDesc.convexHull(new Float32Array(pts.flatMap((p) => [p.x, p.y, p.z]))).setFriction(friction));
-    const m = new THREE.Mesh(new ConvexGeometry(pts), mat(color));
+    const geo = new ConvexGeometry(pts);
+    const pos = geo.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i) / 3;
+      uv[i * 2 + 1] = pos.getY(i) / 3;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(geo, material);
     m.castShadow = m.receiveShadow = true;
     root.add(m);
     return m;
   };
 
-  const CONCRETE = 0xd9d2c3;
+  const CONCRETE = texMat('concrete', concrete());
+  const COBBLE = texMat('cobble', cobble());
+  const WOOD = texMat('wood', wood());
   const CAP = 0.06;
+  const wall = (k) => texMat('wall' + k, plaster(TIERS[k].color));
+  const animated = [];
 
   // ── Rua lá embaixo ────────────────────────────────────────────────
-  staticBox(0, -0.5, -10, 45, 0.5, 32, 0x8f9aa6, { cast: false });
-  decoBox(0, 0.02, 9, 45, 0.02, 1.2, 0xf2efe6, { cast: false }); // calçada
-  for (let x = -44; x < 45; x += 3) decoBox(x, 0.03, 14, 0.6, 0.02, 0.08, 0xffffff, { cast: false });
+  staticBox(0, -0.5, -14, 55, 0.5, 40, texMat('asphalt', asphalt()), { cast: false, uv: 4 });
+  deco(0, 0.03, 9.5, 55, 0.03, 1.6, texMat('waves', waves()), { cast: false, uv: 3.2 });
+  for (let x = -52; x < 54; x += 4) deco(x, 0.02, 15, 0.9, 0.02, 0.1, col(0xffffff), { cast: false });
 
-  // ── Os 8 trechos ──────────────────────────────────────────────────
-  const blockS = (k, s0, s1, top, color, friction) => {
+  // ── Os trechos ────────────────────────────────────────────────────
+  const blockS = (k, s0, s1, top, material, capMat = CONCRETE) => {
     const xa = xOf(k, s0);
     const xb = xOf(k, s1);
     const cx = (xa + xb) / 2;
     const hx = Math.abs(xb - xa) / 2;
     const z = zOf(k);
-    staticBox(cx, (top - 2) / 2, z, hx, (top + 2) / 2, D / 2, color, { friction });
-    decoBox(cx, top + CAP / 2 - 0.01, z, hx + 0.01, CAP / 2, D / 2 + 0.01, CONCRETE, { cast: false });
+    staticBox(cx, (top - 2) / 2, z, hx, (top + 2) / 2, D / 2, material, { uv: 3 });
+    deco(cx, top + CAP / 2 - 0.01, z, hx + 0.01, CAP / 2, D / 2 + 0.01, capMat, { cast: false });
   };
 
-  for (let k = 0; k < 8; k++) {
-    const color = TIERS[k].color;
+  const arrowMat = new THREE.MeshBasicMaterial({ map: arrowTexture(), transparent: true, depthWrite: false });
+  const arrow = (x, y, z, angle, size = 1.6) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), arrowMat);
+    m.rotation.set(-Math.PI / 2, 0, angle);
+    m.position.set(x, y + 0.075, z);
+    root.add(m);
+  };
+
+  for (let k = 0; k < N; k++) {
     const z = zOf(k);
     const zf = z + D / 2;
     const zb = z - D / 2;
+    const W = wall(k);
     for (const p of profile(k)) {
-      if (p.type === 'flat') blockS(k, p.s0, p.s1, p.y, color);
-      else if (p.type === 'pit') blockS(k, p.s0, p.s1, p.y, 0x6b5b4b);
+      if (p.type === 'flat') blockS(k, p.s0, p.s1, p.y, W, k === 0 ? COBBLE : CONCRETE);
+      else if (p.type === 'pit') blockS(k, p.s0, p.s1, p.y, col(0x6b5b4b));
       else if (p.type === 'ramp') {
-        blockS(k, p.s0, p.s1, p.y0, color);
+        blockS(k, p.s0, p.s1, p.y0, W);
         const xa = xOf(k, p.s0);
         const xb = xOf(k, p.s1);
         const V = (x, y, zz) => new THREE.Vector3(x, y, zz);
-        hull([V(xa, p.y0, zf), V(xa, p.y0, zb), V(xb, p.y0, zf), V(xb, p.y0, zb), V(xb, p.y1, zf), V(xb, p.y1, zb)], color);
-        // Piso da ladeira (visual) com degraus
+        hull([V(xa, p.y0, zf), V(xa, p.y0, zb), V(xb, p.y0, zf), V(xb, p.y0, zb), V(xb, p.y1, zf), V(xb, p.y1, zb)], W);
+        // Degraus (visual) por cima da ladeira
         const len = Math.hypot(xb - xa, p.y1 - p.y0);
         const ang = Math.atan((p.y1 - p.y0) / (xb - xa));
-        decoBox((xa + xb) / 2, (p.y0 + p.y1) / 2 + 0.02, z, len / 2, CAP / 2, D / 2 + 0.01, CONCRETE, { rot: [0, 0, ang], cast: false });
-        const steps = 12;
+        add(boxGeo(len, CAP, D + 0.02, 2), CONCRETE, (xa + xb) / 2, (p.y0 + p.y1) / 2 + 0.02, z, { rot: [0, 0, ang], cast: false });
+        const steps = 16;
         const rainbow = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0x6a4c93, 0xff924c];
         for (let i = 0; i < steps; i++) {
           const f = (i + 0.5) / steps;
           const sx = xa + (xb - xa) * f;
           const sy = p.y0 + (p.y1 - p.y0) * f + 0.05;
-          const c = k === 2 ? rainbow[i % rainbow.length] : 0xb5ab98;
-          decoBox(sx, sy, z, k === 2 ? (len / steps) * 0.48 : 0.05, 0.02, D / 2, c, { rot: [0, 0, ang], cast: false });
+          const c = k === 2 ? rainbow[i % rainbow.length] : 0xa39b8b;
+          add(new THREE.BoxGeometry(k === 2 ? (len / steps) * 0.5 : 0.06, 0.02, D), col(c), sx, sy, z, { rot: [0, 0, ang], cast: false });
         }
       } else if (p.type === 'slide') {
-        // Buraco com fundo escorregadio inclinado pra frente: quem cai, escorrega pro trecho de baixo.
         const xa = xOf(k, p.s0);
         const xb = xOf(k, p.s1);
-        const cx = (xa + xb) / 2;
-        const hx = Math.abs(xb - xa) / 2;
-        staticBox(cx, (p.yFront - 2) / 2, z, hx, (p.yFront + 2) / 2, D / 2, 0x6b5b4b);
+        staticBox((xa + xb) / 2, (p.yFront - 2) / 2, z, Math.abs(xb - xa) / 2, (p.yFront + 2) / 2, D / 2, col(0x6b5b4b));
         const V = (x, y, zz) => new THREE.Vector3(x, y, zz);
-        hull([V(xa, p.yFront, zf), V(xb, p.yFront, zf), V(xa, p.yFront, zb), V(xb, p.yFront, zb), V(xa, p.yBack, zb), V(xb, p.yBack, zb)], 0x4a90c2, 0.0);
+        hull([V(xa, p.yFront, zf), V(xb, p.yFront, zf), V(xa, p.yFront, zb), V(xb, p.yFront, zb), V(xa, p.yBack, zb), V(xb, p.yBack, zb)], col(0x3d8fd1, { roughness: 0.2 }), 0.0);
       }
     }
 
-    // Janelas e portas nas fachadas (a parede da frente de cada trecho)
-    for (let s = 1.5; s < 24; s += 3) {
-      const x = xOf(k, s);
+    // Murinhas nas pontas (só nos primeiros trechos; o trecho 0 fica aberto pra rua)
+    if (k < RAIL_TIERS) {
+      for (const [s, edge] of [[0.15, 'start'], [29.85, 'end']]) {
+        if (k === 0 && edge === 'start') continue;
+        const x = xOf(k, s);
+        const y = surfaceY(k, s);
+        staticBox(x, y + 0.3, z, 0.15, 0.3, D / 2, col(0xf3efe6));
+      }
+    }
+
+    // Setas: pelo caminho e, na curva, pra dentro do trecho de cima
+    const dir = dirOf(k);
+    for (const s of [2.5, 18, 22]) {
+      if (k === 3 && s > 16) continue;
+      if (k === 6 && s > 16) continue;
+      arrow(xOf(k, s), surfaceY(k, s), z + 0.9, dir > 0 ? 0 : Math.PI);
+    }
+    if (k < N - 1) arrow(xOf(k, 27), surfaceY(k, 27), zb + 0.9, Math.PI / 2, 1.9);
+
+    // Fachada da frente: janelas, portas, ar-condicionado, grades
+    for (let s = 1.6; s < 30; s += 2.6) {
+      const x = xOf(k, s) + (rng() - 0.5) * 0.4;
       const top = surfaceY(k, s);
       const below = k === 0 ? 0 : surfaceY(k - 1, sOf(k - 1, x));
       const gap = top - below;
-      if (gap < 2.2) continue;
-      const y = below + gap / 2 + 0.2;
-      decoBox(x, y, zf + 0.02, 0.38, 0.42, 0.02, 0x1d3557, { cast: false });
-      decoBox(x, y - 0.5, zf + 0.06, 0.48, 0.05, 0.06, 0xffffff, { cast: false });
-      if (gap > 3.4 && Math.round(s) % 2 === 0) {
-        decoBox(x + 0.9, below + 1.0, zf + 0.02, 0.4, 1.0, 0.02, 0x8e5a2e, { cast: false });
+      if (gap < 2.3) continue;
+      const y = below + Math.min(gap - 1.0, 1.7 + rng() * 0.4);
+      const r = rng();
+      deco(x, y, zf + 0.03, 0.42, 0.48, 0.03, col(0x1d3557, { roughness: 0.25, metalness: 0.2 }), { cast: false });
+      deco(x, y, zf + 0.05, 0.5, 0.05, 0.05, col(0xffffff), { cast: false });
+      deco(x, y - 0.52, zf + 0.08, 0.52, 0.05, 0.09, col(0xf6f1e7), { cast: false });
+      if (r < 0.35) {
+        for (let i = -2; i <= 2; i++) deco(x + i * 0.17, y, zf + 0.09, 0.015, 0.48, 0.015, col(0x333333), { cast: false });
+      } else if (r < 0.6) {
+        deco(x, y + 0.6, zf + 0.25, 0.55, 0.03, 0.25, col([0x3a86ff, 0xff006e, 0xffbe0b, 0x8ac926][Math.floor(rng() * 4)]), { rot: [0.25, 0, 0] });
+      } else if (r < 0.75) {
+        deco(x + 0.9, y - 0.2, zf + 0.2, 0.3, 0.22, 0.2, col(0xeeeeee));
+      }
+      if (gap > 3.4 && rng() < 0.4) {
+        deco(x - 1.0, below + 1.0, zf + 0.03, 0.42, 1.0, 0.03, col([0x8e5a2e, 0x2a9d8f, 0xe76f51][Math.floor(rng() * 3)]), { cast: false });
+      }
+      if (gap > 4 && rng() < 0.25) {
+        // Antena parabólica
+        const dish = add(new THREE.SphereGeometry(0.35, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), col(0xdddddd), x + 0.9, y + 0.7, zf + 0.25);
+        dish.rotation.x = Math.PI / 2.2;
+      }
+    }
+
+    // Bandeirinhas atravessando a parte de cima
+    if (k > 0) {
+      const top = yOf(k) + H;
+      const g = new THREE.Group();
+      const x0 = xOf(k, 15);
+      const x1 = xOf(k, 29);
+      const n = 22;
+      const colors = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0xff924c, 0xffffff];
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1);
+        const sag = Math.sin(f * Math.PI) * 0.5;
+        const flag = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 3), mat(colors[i % colors.length], { side: THREE.DoubleSide }));
+        flag.position.set(x0 + (x1 - x0) * f, top + 3.3 - sag, zb + 0.6);
+        flag.rotation.set(Math.PI, 0, 0);
+        flag.scale.z = 0.15;
+        g.add(flag);
+      }
+      root.add(g);
+      animated.push((t) => g.children.forEach((f, i) => (f.rotation.x = Math.PI + Math.sin(t * 3 + i * 0.7) * 0.35)));
+    }
+  }
+
+  // ── Casinhas dos lados do morro (onde cai quem escorrega pela ponta) ─
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < N; k++) {
+      if (k === 0 && side < 0) continue; // ali é a rua, onde o caminhão descarrega
+      const h = Math.max(1.5, yOf(k) - 2 - rng() * 2);
+      const w = 2 + rng() * 2;
+      const x = side * (L + 0.3 + w);
+      const z = zOf(k);
+      staticBox(x, h / 2, z, w, h / 2, D / 2 - 0.05, wall(Math.floor(rng() * N)), { uv: 3 });
+      deco(x, h + 0.03, z, w + 0.02, 0.03, D / 2, CONCRETE, { cast: false });
+      if (rng() < 0.6) {
+        add(new THREE.CylinderGeometry(0.55, 0.55, 0.9, 12), col(0x1d7fd6), x + (rng() - 0.5) * w, h + 0.45, z - 0.8);
       }
     }
   }
 
-  // ── Decoração da rua e de fundo ───────────────────────────────────
-  const rng = mulberry32(11);
-  const coqueiro = (x, z, s = 1) => {
-    const trunk = add(new THREE.CylinderGeometry(0.12 * s, 0.2 * s, 4 * s, 6), mat(0x8e5a2e), x, 2 * s, z);
-    trunk.rotation.z = (rng() - 0.5) * 0.2;
-    for (let i = 0; i < 6; i++) {
-      const leaf = add(new THREE.BoxGeometry(1.8 * s, 0.05, 0.4 * s), mat(0x3a9d23), x, 4 * s, z);
-      leaf.rotation.set(0, (i / 6) * Math.PI * 2, -0.35);
-      leaf.translateX(0.8 * s);
-    }
-  };
-  coqueiro(-26, 6, 1.1);
-  coqueiro(-30, -2, 1);
-  coqueiro(18, 6, 1.2);
-  coqueiro(24, -4, 1);
-  coqueiro(-20, 12, 0.9);
-  // Morros verdes ao fundo
-  for (let i = 0; i < 9; i++) {
+  // ── Fundo: morros verdes, mar, nuvens, coqueiros, postes ─────────
+  for (let i = 0; i < 11; i++) {
     const r = 18 + rng() * 14;
-    add(new THREE.ConeGeometry(r, 30 + rng() * 25, 7), mat(0x4f9d4a), -60 + i * 15 + rng() * 6, 10, -55 - rng() * 25, { cast: false });
+    add(new THREE.ConeGeometry(r, 30 + rng() * 30, 8), col(i % 2 ? 0x4f9d4a : 0x5aa852), -80 + i * 16 + rng() * 6, 8, -70 - rng() * 30, { cast: false });
   }
-  // Céu: nuvens
-  for (let i = 0; i < 14; i++) {
+  add(new THREE.PlaneGeometry(500, 160), mat(0x3aa0d8, { roughness: 0.3, flatShading: false }), 0, -0.6, 105, { rot: [-Math.PI / 2, 0, 0], cast: false });
+  for (let i = 0; i < 16; i++) {
     const g = new THREE.Group();
-    for (let j = 0; j < 4; j++) {
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2 + rng() * 1.2, 0), mat(0xffffff, { emissive: 0x777777 }));
-      c.position.set(j * 1.6, rng() * 0.6, rng());
+    for (let j = 0; j < 5; j++) {
+      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + rng() * 1.4, 1), mat(0xffffff, { emissive: 0x888888, flatShading: false }));
+      c.position.set(j * 1.7, rng() * 0.8, rng());
       g.add(c);
     }
-    g.position.set(-50 + rng() * 100, 38 + rng() * 15, -40 - rng() * 30);
+    g.position.set(-70 + rng() * 140, 42 + rng() * 18, -50 - rng() * 40);
     root.add(g);
+  }
+  const coqueiro = (x, z, s = 1) => {
+    const trunk = add(new THREE.CylinderGeometry(0.12 * s, 0.2 * s, 4 * s, 7), col(0x8e5a2e), x, 2 * s, z);
+    trunk.rotation.z = (rng() - 0.5) * 0.2;
+    for (let i = 0; i < 7; i++) {
+      const leaf = add(new THREE.BoxGeometry(1.9 * s, 0.05, 0.42 * s), col(0x3a9d23), x, 4 * s, z);
+      leaf.rotation.set(0, (i / 7) * Math.PI * 2, -0.4);
+      leaf.translateX(0.85 * s);
+    }
+  };
+  for (const [x, z, s] of [[-30, 7, 1.1], [-38, -2, 1], [22, 7, 1.2], [30, -4, 1], [-24, 13, 0.9], [36, 12, 1.1]]) coqueiro(x, z, s);
+  // Postes com fiação embolada subindo o morro
+  const wireMat = col(0x222222);
+  // Só nas laterais, pra fiação não ficar na frente da câmera
+  const poles = [-30, -21, 21, 30];
+  for (const px of poles) {
+    add(new THREE.CylinderGeometry(0.1, 0.14, 8, 6), col(0x9a9a9a), px, 4, 4.5);
+    deco(px, 7.6, 4.5, 0.7, 0.05, 0.05, col(0x777777));
+  }
+  const wire = (a, b, sag) => {
+    const mid = a.clone().lerp(b, 0.5);
+    mid.y -= sag;
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    add(new THREE.TubeGeometry(curve, 12, 0.025, 4), wireMat, 0, 0, 0, { cast: false });
+  };
+  for (const i of [0, 2]) {
+    for (const dy of [0, -0.25, -0.5]) wire(new THREE.Vector3(poles[i], 7.6 + dy, 4.5), new THREE.Vector3(poles[i + 1], 7.6 + dy, 4.5), 0.8);
+  }
+  // Gatos de luz subindo pelas casinhas do lado
+  for (const px of [-21, 21]) {
+    for (let j = 0; j < 4; j++) {
+      const k = 1 + Math.floor(rng() * 4);
+      wire(new THREE.Vector3(px, 7.5 - j * 0.1, 4.5), new THREE.Vector3(Math.sign(px) * (L + 1 + rng() * 3), yOf(k) - 0.5 + rng(), zOf(k)), 0.7);
+    }
   }
 
   // Caminhão da firma
-  const tx = -21;
-  staticBox(tx, 1.45, 0, 2.0, 1.25, 1.3, 0xffd23f);
-  staticBox(tx - 2.6, 1.0, 0, 0.6, 0.85, 1.2, 0xff5a5f);
-  decoBox(tx, 1.9, 1.32, 1.6, 0.35, 0.02, 0xffffff, { cast: false });
+  const tx = -L - 9;
+  staticBox(tx, 1.45, 0, 2.0, 1.25, 1.3, col(0xffd23f));
+  staticBox(tx - 2.6, 1.0, 0, 0.6, 0.85, 1.2, col(0xff5a5f));
+  deco(tx - 3.15, 1.35, 0, 0.05, 0.35, 0.95, col(0x9ad4ff, { roughness: 0.2 }), { cast: false });
+  deco(tx, 1.9, 1.32, 1.6, 0.35, 0.02, col(0xffffff), { cast: false });
+  deco(tx, 1.9, 1.34, 1.2, 0.14, 0.02, col(0xff5a5f), { cast: false });
   for (const wx of [tx - 2.6, tx + 1.2]) {
-    for (const wz of [-1.3, 1.3]) add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10), mat(0x333333), wx, 0.42, wz, { rot: [Math.PI / 2, 0, 0] });
+    for (const wz of [-1.3, 1.3]) add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), col(0x2a2a2a), wx, 0.42, wz, { rot: [Math.PI / 2, 0, 0] });
+  }
+  // Caixas de papelão
+  for (let i = 0; i < 5; i++) {
+    const s = 0.25 + rng() * 0.15;
+    staticBox(tx + 3 + (i % 3) * 0.7, s + Math.floor(i / 3) * 0.6, 2.2 + (rng() - 0.5) * 0.4, s, s, s, col(0xd9a066), { rot: [0, rng(), 0] });
   }
 
-  // ── Trecho 0: Rua da Feira (barracas + vira-lata) ─────────────────
+  // ── Trecho 0: Rua da Feira ────────────────────────────────────────
   const barraca = (k, s, side) => {
     const x = xOf(k, s);
     const top = surfaceY(k, s);
-    const z = zOf(k) + side * (D / 2 - 1.0);
-    staticBox(x, top + 0.5, z, 0.9, 0.5, 1.0, 0xc98a4b);
+    // Encostada na beira: sempre sobra uma faixa de 1,6 m no meio pra passar
+    const z = zOf(k) + side * (D / 2 - 0.7);
+    staticBox(x, top + 0.45, z, 0.9, 0.45, 0.7, WOOD);
     const fruits = [0xff5a5f, 0xffd23f, 0x8ac926, 0xff924c];
-    for (let i = 0; i < 6; i++) decoBox(x - 0.6 + (i % 3) * 0.6, top + 1.1, z - 0.4 + Math.floor(i / 3) * 0.8, 0.18, 0.12, 0.18, fruits[i % 4]);
-    for (const px of [-0.85, 0.85]) decoBox(x + px, top + 1.4, z + side * 0.9, 0.04, 1.4, 0.04, 0x555555);
-    for (let i = 0; i < 4; i++) {
-      decoBox(x - 0.75 + i * 0.5, top + 2.75, z, 0.25, 0.04, 1.15, i % 2 ? 0xffffff : 0xff5a5f, { rot: [side * 0.15, 0, 0] });
-    }
+    for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(0.12, 8, 6), col(fruits[i % 4]), x - 0.6 + (i % 3) * 0.6, top + 1.0, z - 0.45 + Math.floor(i / 3) * 0.45);
+    for (const px of [-0.85, 0.85]) deco(x + px, top + 1.35, z + side * 0.6, 0.04, 1.35, 0.04, col(0x555555));
+    for (let i = 0; i < 5; i++) deco(x - 0.8 + i * 0.4, top + 2.7, z, 0.2, 0.03, 0.9, col(i % 2 ? 0xffffff : 0x2a9d8f), { rot: [side * 0.18, 0, 0] });
   };
-  barraca(0, 15.5, -1);
-  barraca(0, 18.5, 1);
-  barraca(0, 21.5, -1);
+  barraca(0, 17.5, -1);
+  barraca(0, 21, 1);
 
   const dog = createDog(R, world, root);
 
   // ── Trecho 1: melancias ───────────────────────────────────────────
-  const mx = xOf(1, 23.6);
-  staticBox(mx, surfaceY(1, 23.6) + 0.45, zOf(1) - 1.1, 0.4, 0.45, 0.6, 0x8e5a2e);
-  for (let i = 0; i < 5; i++) {
-    add(new THREE.SphereGeometry(0.3, 8, 6), mat(0x2d6a4f), mx + (rng() - 0.5) * 0.4, surfaceY(1, 23.6) + 1.0 + (i % 2) * 0.3, zOf(1) - 1.1 + (rng() - 0.5) * 0.6);
-  }
+  const melonS = 27.5;
+  const mx = xOf(1, melonS + 1.6);
+  staticBox(mx, surfaceY(1, 29) + 0.45, zOf(1) - 1.3, 0.45, 0.45, 0.7, WOOD);
+  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.3, 10, 8), col(0x2d6a4f), mx + (rng() - 0.5) * 0.5, surfaceY(1, 29) + 1.05 + (i % 2) * 0.3, zOf(1) - 1.3 + (rng() - 0.5) * 0.7);
   const melons = [];
   let melonTimer = 1;
 
-  // ── Trecho 2: canteiros de flor ───────────────────────────────────
-  for (const [s, side] of [[15.5, 1], [18, -1], [20.5, 1], [23, -1]]) {
+  // ── Trecho 2: canteiros ───────────────────────────────────────────
+  for (const [s, side] of [[17.5, 1], [20, -1], [22.5, 1]]) {
     const x = xOf(2, s);
-    const z = zOf(2) + side * (D / 2 - 1.0);
+    const z = zOf(2) + side * (D / 2 - 0.7);
     const top = surfaceY(2, s);
-    staticBox(x, top + 0.3, z, 0.6, 0.3, 1.0, 0xc0603a);
-    for (let i = 0; i < 4; i++) decoBox(x - 0.35 + (i % 2) * 0.7, top + 0.7, z - 0.5 + Math.floor(i / 2) * 1.0, 0.15, 0.12, 0.15, [0xff006e, 0xffbe0b, 0xfb5607, 0x8338ec][i]);
+    staticBox(x, top + 0.3, z, 0.6, 0.3, 0.7, col(0xc0603a));
+    for (let i = 0; i < 4; i++) add(new THREE.IcosahedronGeometry(0.2, 0), col([0xff006e, 0xffbe0b, 0xfb5607, 0x8338ec][i]), x - 0.3 + (i % 2) * 0.6, top + 0.75, z - 0.35 + Math.floor(i / 2) * 0.7);
   }
 
-  // ── Trecho 3: lajes (vãos + caixa d'água) ─────────────────────────
+  // ── Trecho 3: lajes ───────────────────────────────────────────────
   {
-    const s = 18.6;
-    const x = xOf(3, s);
-    const top = surfaceY(3, s);
-    const z = zOf(3) - 1.0;
+    const x = xOf(3, 19.9);
+    const top = surfaceY(3, 19.9);
+    const z = zOf(3) - 1.2;
     world.createCollider(R.ColliderDesc.cylinder(0.7, 0.75).setTranslation(x, top + 0.7, z));
-    add(new THREE.CylinderGeometry(0.75, 0.75, 1.4, 12), mat(0x1d7fd6), x, top + 0.7, z);
-    add(new THREE.CylinderGeometry(0.8, 0.8, 0.12, 12), mat(0x1565a8), x, top + 1.45, z);
-    // Antena
-    decoBox(xOf(3, 22.5), surfaceY(3, 22.5) + 1.0, zOf(3) - 1.6, 0.03, 1.0, 0.03, 0x777777);
-    decoBox(xOf(3, 22.5), surfaceY(3, 22.5) + 1.8, zOf(3) - 1.6, 0.6, 0.03, 0.03, 0x777777);
+    add(new THREE.CylinderGeometry(0.75, 0.75, 1.4, 16), col(0x1d7fd6, { flatShading: false }), x, top + 0.7, z);
+    add(new THREE.CylinderGeometry(0.8, 0.8, 0.12, 16), col(0x1565a8), x, top + 1.45, z);
+    deco(xOf(3, 25), surfaceY(3, 25) + 1.0, zOf(3) - 1.9, 0.03, 1.0, 0.03, col(0x777777));
+    deco(xOf(3, 25), surfaceY(3, 25) + 1.8, zOf(3) - 1.9, 0.6, 0.03, 0.03, col(0x777777));
   }
 
-  // ── Trecho 4: varais (visual) ─────────────────────────────────────
+  // ── Trecho 4: varais ──────────────────────────────────────────────
   const clothes = [];
-  for (const s of [6, 11, 17, 22]) {
+  for (const s of [8, 13, 19, 24]) {
     const x = xOf(4, s);
     const top = surfaceY(4, s);
     const zb = zOf(4) - D / 2 + 0.15;
-    for (const dx of [-1.3, 1.3]) decoBox(x + dx, top + 1.4, zb, 0.04, 1.4, 0.04, 0x8e5a2e);
-    decoBox(x, top + 2.75, zb, 1.3, 0.01, 0.01, 0xeeeeee, { cast: false });
+    for (const dx of [-1.3, 1.3]) deco(x + dx, top + 1.4, zb, 0.04, 1.4, 0.04, col(0x8e5a2e));
+    deco(x, top + 2.75, zb, 1.3, 0.01, 0.01, col(0xeeeeee), { cast: false });
     const colors = [0xff006e, 0x3a86ff, 0xffbe0b, 0xffffff];
-    for (let i = 0; i < 4; i++) {
-      const c = decoBox(x - 0.95 + i * 0.63, top + 2.4, zb + 0.02, 0.22, 0.34, 0.01, colors[i], { cast: false });
-      clothes.push(c);
-    }
+    for (let i = 0; i < 4; i++) clothes.push(deco(x - 0.95 + i * 0.63, top + 2.4, zb + 0.02, 0.22, 0.34, 0.01, col(colors[i]), { cast: false }));
   }
+  animated.push((t) => clothes.forEach((c, i) => (c.rotation.x = Math.sin(t * 3 + i) * 0.3)));
 
   // ── Trecho 5: elevador de obra ────────────────────────────────────
-  const liftX = (xOf(5, 4.05) + xOf(5, 7.95)) / 2;
-  const liftHX = Math.abs(xOf(5, 7.95) - xOf(5, 4.05)) / 2;
+  const liftX = (xOf(5, 6.05) + xOf(5, 9.95)) / 2;
+  const liftHX = Math.abs(xOf(5, 9.95) - xOf(5, 6.05)) / 2;
   const liftBottom = yOf(5);
-  const liftTop = yOf(5) + H;
   const liftBody = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(liftX, liftBottom - 0.2, zOf(5)));
   world.createCollider(R.ColliderDesc.cuboid(liftHX, 0.2, D / 2 - 0.05).setFriction(1.2), liftBody);
   const lift = new THREE.Group();
@@ -304,35 +440,28 @@ export function buildLevel(R, world, root) {
     lift.add(stripe);
   }
   root.add(lift);
-  // Torre do guincho
-  for (const dz of [-1, 1]) decoBox(liftX, liftTop / 2 + 3, zOf(5) + dz * (D / 2 + 0.1), 0.08, liftTop / 2 + 3, 0.08, 0xff5a5f);
-  decoBox(liftX, liftTop + 3, zOf(5), 0.08, 0.08, D / 2 + 0.2, 0xff5a5f);
-  // Tijolos e carrinho de mão
-  for (let i = 0; i < 3; i++) staticBox(xOf(5, 13 + i * 3.5), surfaceY(5, 14) + 0.3, zOf(5) + (i % 2 ? 1 : -1) * 0.9, 0.5, 0.3, 0.7, 0xb5543c);
+  for (const dz of [-1, 1]) deco(liftX, (liftBottom + H) / 2 + 3, zOf(5) + dz * (D / 2 + 0.1), 0.08, (liftBottom + H) / 2 + 3, 0.08, col(0xff5a5f));
+  deco(liftX, liftBottom + H + 3, zOf(5), 0.08, 0.08, D / 2 + 0.2, col(0xff5a5f));
+  for (const [s, side] of [[13, 1], [17, -1], [21, 1]]) staticBox(xOf(5, s), surfaceY(5, 14) + 0.3, zOf(5) + side * 1.4, 0.5, 0.3, 0.6, col(0xb5543c));
   const dynamics = [{ body: liftBody, mesh: lift }];
   let liftTime = 0;
 
   // ── Trecho 6: tábua bamba sobre o escorregador ────────────────────
   {
-    const xa = xOf(6, 15);
-    const xb = xOf(6, 21);
+    const xa = xOf(6, 17);
+    const xb = xOf(6, 23);
     const cx = (xa + xb) / 2;
     const y = yOf(6) + H - 0.15;
     const anchor = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(cx, y, zOf(6)));
     const plank = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(cx, y, zOf(6)).setAngularDamping(1).setCanSleep(false));
-    world.createCollider(R.ColliderDesc.cuboid(Math.abs(xb - xa) / 2 - 0.08, 0.15, 0.6).setDensity(1.2).setFriction(0.9), plank);
+    world.createCollider(R.ColliderDesc.cuboid(Math.abs(xb - xa) / 2 - 0.08, 0.15, 0.65).setMass(60).setFriction(0.9), plank);
     const joint = world.createImpulseJoint(R.JointData.revolute({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), anchor, plank, true);
-    joint.configureMotorPosition(0, 18, 5);
-    joint.setLimits(-0.7, 0.7);
+    joint.configureMotorPosition(0, 900, 250);
+    joint.setLimits(-0.6, 0.6);
     const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(xb - xa) - 0.16, 0.3, 1.2), mat(0xc98a4b));
+    const m = new THREE.Mesh(boxGeo(Math.abs(xb - xa) - 0.16, 0.3, 1.3, 1.5), WOOD);
     m.castShadow = m.receiveShadow = true;
     g.add(m);
-    for (let i = 0; i < 8; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 1.2), mat(0x8e5a2e));
-      s.position.set(-2.6 + i * 0.75, 0.16, 0);
-      g.add(s);
-    }
     root.add(g);
     dynamics.push({ body: plank, mesh: g });
   }
@@ -341,25 +470,23 @@ export function buildLevel(R, world, root) {
   {
     const k = 7;
     const top = yOf(k) + H;
-    const gx = xOf(k, 17);
-    for (const side of [-1, 1]) staticBox(gx, top + 1.1, zOf(k) + side * 1.3, 0.25, 1.1, 0.5, 0xfff1d6);
-    decoBox(gx, top + 2.35, zOf(k), 0.25, 0.15, 1.8, 0xff5a5f);
-    // Casa
-    const hx0 = xOf(k, 22.2);
-    staticBox(hx0, top + 1.6, zOf(k) - 0.6, 1.0, 1.6, 1.2, 0xfff1d6);
-    add(new THREE.ConeGeometry(1.9, 1.3, 4), mat(0xff5a5f), hx0, top + 3.85, zOf(k) - 0.6, { rot: [0, Math.PI / 4, 0] });
-    decoBox(hx0 - dirOf(k) * 1.01, top + 0.9, zOf(k) - 0.6, 0.02, 0.9, 0.45, 0x8e5a2e, { cast: false });
-    decoBox(hx0, top + 2.1, zOf(k) + 0.61, 0.4, 0.35, 0.02, 0x1d3557, { cast: false });
-    // Plaquinha
-    decoBox(gx + 0.6, top + 1.6, zOf(k) + 1.82, 0.5, 0.25, 0.03, 0xffffff, { cast: false });
+    const gx = xOf(k, 19);
+    for (const side of [-1, 1]) staticBox(gx, top + 1.1, zOf(k) + side * 1.5, 0.25, 1.1, 0.7, col(0xfff1d6));
+    deco(gx, top + 2.35, zOf(k), 0.25, 0.15, D / 2, col(0xff5a5f));
+    const hx0 = xOf(k, 27.5);
+    staticBox(hx0, top + 1.7, zOf(k) - 0.6, 1.6, 1.7, 1.5, texMat('wallcleide', plaster(0xfff1d6)), { uv: 3 });
+    const roof = add(new THREE.ConeGeometry(2.6, 1.6, 4, 1), texMat('roof', roofTiles()), hx0, top + 4.2, zOf(k) - 0.6, { rot: [0, Math.PI / 4, 0] });
+    roof.scale.set(1.25, 1, 1.05);
+    deco(hx0 - dirOf(k) * 1.61, top + 0.95, zOf(k) - 0.6, 0.02, 0.95, 0.5, col(0x8e5a2e), { cast: false });
+    deco(hx0, top + 2.2, zOf(k) + 0.91, 0.45, 0.4, 0.02, col(0x1d3557), { cast: false });
+    for (let i = 0; i < 4; i++) add(new THREE.IcosahedronGeometry(0.28, 0), col([0xff006e, 0xffbe0b, 0x8ac926, 0xfb5607][i]), hx0 - dirOf(k) * 1.9, top + 0.35, zOf(k) - 1.6 + i * 0.5);
   }
-  const goal = { x: xOf(7, 20), z: zOf(7) + 0.4, hx: 1.3, hz: 1.3, y: TOP_Y };
-  add(new THREE.BoxGeometry(goal.hx * 2, 0.04, goal.hz * 2), mat(0xffd23f, { emissive: 0x664400 }), goal.x, TOP_Y + 0.05, goal.z, { cast: false });
-  add(new THREE.BoxGeometry(goal.hx * 1.5, 0.05, goal.hz * 1.5), mat(0xff8c42), goal.x, TOP_Y + 0.06, goal.z, { cast: false });
+  const goal = { x: xOf(7, 23.2), z: zOf(7) + 0.3, hx: 1.4, hz: 1.4, y: TOP_Y };
+  add(new THREE.BoxGeometry(goal.hx * 2, 0.04, goal.hz * 2), mat(0xffd23f, { emissive: 0x664400 }), goal.x, TOP_Y + 0.07, goal.z, { cast: false });
+  add(new THREE.BoxGeometry(goal.hx * 1.5, 0.05, goal.hz * 1.5), mat(0xff8c42), goal.x, TOP_Y + 0.08, goal.z, { cast: false });
 
   // ── Atualização por passo de física ───────────────────────────────
   function update(dt, actors, hits) {
-    // Elevador: espera embaixo, sobe, espera em cima, desce.
     liftTime += dt;
     const period = 11;
     const u = (liftTime % period) / period;
@@ -373,32 +500,31 @@ export function buildLevel(R, world, root) {
 
     dog.update(dt, actors, hits);
 
-    // Melancias: só rolam quando o móvel está pelos primeiros trechos.
     const near = actors.furnitureTier <= 2;
     melonTimer -= dt;
-    if (near && melonTimer <= 0 && melons.length < 7) {
-      melonTimer = 1.6 + Math.random() * 1.2;
-      const s = 22.8;
-      const z = zOf(1) + (Math.random() - 0.5) * (D - 1);
+    if (near && melonTimer <= 0 && melons.length < 6) {
+      melonTimer = 2.6 + Math.random() * 1.8;
+      const z = zOf(1) + (Math.random() - 0.5) * (D - 1.2);
       const body = world.createRigidBody(
         R.RigidBodyDesc.dynamic()
-          .setTranslation(xOf(1, s), surfaceY(1, s) + 0.5, z)
-          .setLinvel(-dirOf(1) * (2 + Math.random() * 2), 0, 0)
-          .setAngularDamping(0.05)
+          .setTranslation(xOf(1, melonS), surfaceY(1, melonS) + 0.5, z)
+          .setLinvel(-dirOf(1) * (1.5 + Math.random() * 2), 0, 0)
           .setCcdEnabled(true),
       );
-      const collider = world.createCollider(R.ColliderDesc.ball(0.32).setDensity(6).setRestitution(0.3).setFriction(0.6), body);
+      world.createCollider(R.ColliderDesc.ball(0.32).setMass(9).setRestitution(0.25).setFriction(0.7), body);
       const mesh = new THREE.Group();
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), mat(0x2d6a4f));
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), mat(0x2d6a4f, { flatShading: false }));
+      ball.scale.set(1.15, 1, 1);
       ball.castShadow = true;
       mesh.add(ball);
-      for (let i = 0; i < 3; i++) {
-        const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 4, 12), mat(0x95d5b2));
-        stripe.rotation.y = (i / 3) * Math.PI;
+      for (let i = 0; i < 4; i++) {
+        const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.02, 4, 16), mat(0x95d5b2));
+        stripe.rotation.y = (i / 4) * Math.PI;
+        stripe.scale.set(1.15, 1, 1);
         mesh.add(stripe);
       }
       root.add(mesh);
-      melons.push({ body, collider, mesh, life: 16 });
+      melons.push({ body, mesh, life: 18 });
     }
     for (let i = melons.length - 1; i >= 0; i--) {
       const m = melons[i];
@@ -407,11 +533,10 @@ export function buildLevel(R, world, root) {
       const v = m.body.linvel();
       const speed = Math.hypot(v.x, v.y, v.z);
       let hit = false;
-      if (speed > 2.5) {
+      if (speed > 2.2) {
         for (const target of actors.list) {
           const p = target.body.translation();
-          const r = target.radius;
-          if (Math.abs(p.x - t.x) < r + 0.3 && Math.abs(p.z - t.z) < r + 0.3 && Math.abs(p.y - t.y) < target.halfY + 0.3) {
+          if (Math.abs(p.x - t.x) < target.radius + 0.3 && Math.abs(p.z - t.z) < target.radius + 0.3 && Math.abs(p.y - t.y) < target.halfY + 0.35) {
             hits.push({ kind: 'melon', target, pos: new THREE.Vector3(t.x, t.y, t.z), dir: new THREE.Vector3(v.x, 0, v.z).normalize() });
             hit = true;
             break;
@@ -435,9 +560,7 @@ export function buildLevel(R, world, root) {
       m.mesh.quaternion.set(q.x, q.y, q.z, q.w);
     }
     dog.sync(time);
-    clothes.forEach((c, i) => {
-      c.rotation.x = Math.sin(time * 3 + i) * 0.25;
-    });
+    for (const fn of animated) fn(time);
   }
 
   return {
@@ -445,15 +568,15 @@ export function buildLevel(R, world, root) {
     dynamics,
     update,
     sync,
-    spawn: { x: -16.5, z: 0 },
-    clientPos: { x: xOf(7, 21.2), y: TOP_Y, z: zOf(7) + 1.2 },
+    spawn: { x: -L - 4.5, z: 0 },
+    clientPos: { x: xOf(7, 25), y: TOP_Y, z: zOf(7) + 1.4 },
   };
 }
 
 // Vira-lata caramelo: patrulha a ladeira do primeiro trecho e derruba quem estiver no caminho.
 function createDog(R, world, root) {
   const k = 0;
-  const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(xOf(k, 5), 0.5, zOf(k)));
+  const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(xOf(k, 8), 0.5, zOf(k)));
   // Sensor: não empurra na física (seria uma pancada a cada passo); o tranco vem pelo hit.
   world.createCollider(R.ColliderDesc.cuboid(0.45, 0.25, 0.2).setSensor(true), body);
   const g = new THREE.Group();
@@ -481,40 +604,38 @@ function createDog(R, world, root) {
   const tail = part(new THREE.BoxGeometry(0.3, 0.06, 0.06), caramel, -0.48, 0.22, 0);
   root.add(g);
 
-  let s = 5;
+  let s = 8;
   let dir = 1;
   let lane = 0;
   let wait = 0;
   let phase = 0;
   const cooldowns = new Map();
+  const slope = Math.atan(H / (RAMP_END - LOW));
 
-  function pos() {
-    return { x: xOf(k, s), y: surfaceY(k, s) + 0.47, z: zOf(k) + lane };
-  }
+  const pos = () => ({ x: xOf(k, s), y: surfaceY(k, s) + 0.47, z: zOf(k) + lane });
 
   return {
-    body,
     update(dt, actors, hits) {
       if (wait > 0) {
         wait -= dt;
       } else {
-        s += dir * 4 * dt;
+        s += dir * 3.5 * dt;
         phase += dt * 18;
-        if (s > 13.5 || s < 4.5) {
-          s = THREE.MathUtils.clamp(s, 4.5, 13.5);
+        if (s > 15.5 || s < 6.5) {
+          s = THREE.MathUtils.clamp(s, 6.5, 15.5);
           dir *= -1;
-          wait = 0.6 + Math.random() * 1.2;
-          lane = (Math.random() - 0.5) * (D - 1.2);
+          wait = 0.8 + Math.random() * 1.5;
+          lane = (Math.random() - 0.5) * (D - 1.4);
         }
       }
       const p = pos();
       body.setNextKinematicTranslation(p);
       for (const [t, c] of cooldowns) cooldowns.set(t, c - dt);
       for (const target of actors.list) {
-        if ((cooldowns.get(target) || 0) > 0) continue;
+        if ((cooldowns.get(target.body) || 0) > 0) continue;
         const q = target.body.translation();
         if (Math.abs(q.x - p.x) < target.radius + 0.45 && Math.abs(q.z - p.z) < target.radius + 0.25 && q.y - p.y < target.halfY + 0.4) {
-          cooldowns.set(target, 1.2);
+          cooldowns.set(target.body, 1.5);
           hits.push({ kind: 'dog', target, pos: new THREE.Vector3(p.x, p.y, p.z), dir: new THREE.Vector3(dirOf(k) * dir, 0, 0) });
         }
       }
@@ -522,11 +643,11 @@ function createDog(R, world, root) {
     sync(time) {
       const p = body.translation();
       g.position.set(p.x, p.y, p.z);
-      const moving = wait <= 0;
-      g.rotation.y = dirOf(k) * dir > 0 ? 0 : Math.PI;
-      const slope = Math.atan(H / 10) * (s > 4 && s < 14 ? 1 : 0);
-      g.rotation.z = (dirOf(k) * dir > 0 ? slope : -slope) * (g.rotation.y === 0 ? 1 : -1);
-      legs.forEach((l, i) => (l.rotation.z = moving ? Math.sin(phase + (i % 2) * Math.PI) * 0.6 : 0));
+      const facingRight = dirOf(k) * dir > 0;
+      g.rotation.y = facingRight ? 0 : Math.PI;
+      const onRamp = s > LOW && s < RAMP_END;
+      g.rotation.z = onRamp ? (facingRight ? slope : -slope) * (facingRight ? 1 : -1) : 0;
+      legs.forEach((l, i) => (l.rotation.z = wait <= 0 ? Math.sin(phase + (i % 2) * Math.PI) * 0.6 : 0));
       tail.rotation.y = Math.sin(time * 20) * 0.6;
     },
   };

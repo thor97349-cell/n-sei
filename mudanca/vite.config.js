@@ -7,6 +7,6 @@ export default defineConfig({
     target: 'es2022',
     outDir: '../public/mudanca',
     emptyOutDir: true,
-    chunkSizeWarningLimit: 4000,
+    chunkSizeWarningLimit: 6000,
   },
 });

@@ -1,12 +1,14 @@
-// Móveis: física (uma caixa) + visual feito de várias peças.
+// Móveis: física com peso de verdade (kg) e colisores compostos que seguem o formato
+// (sofá tem assento, encosto e braços; piano tem o corpo e o teclado pra fora),
+// e visual feito de várias peças.
 import * as THREE from 'three';
 import { mat } from './level.js';
 
 export const FURNITURE = {
-  sofa: { name: 'Sofá', value: 300, half: [1.1, 0.4, 0.45], density: 2.5, fragility: 1, colors: [0xe85d75, 0xc94660] },
-  geladeira: { name: 'Geladeira', value: 500, half: [0.42, 0.95, 0.42], density: 3, fragility: 1, colors: [0xf4f4f4, 0x9ad4ff] },
-  piano: { name: 'Piano', value: 900, half: [0.95, 0.6, 0.42], density: 3.5, fragility: 1.2, colors: [0x2b2140, 0xfffdf5] },
-  aquario: { name: 'Aquário', value: 1200, half: [0.8, 0.45, 0.4], density: 2.5, fragility: 2, colors: [0x9ad4ff, 0xff8c42] },
+  sofa: { name: 'Sofá', value: 300, half: [1.1, 0.4, 0.45], mass: 40, fragility: 1, colors: [0xe85d75, 0xc94660] },
+  geladeira: { name: 'Geladeira', value: 500, half: [0.42, 0.95, 0.42], mass: 62, fragility: 1, colors: [0xf4f4f4, 0x9ad4ff] },
+  piano: { name: 'Piano', value: 900, half: [0.95, 0.6, 0.42], mass: 95, fragility: 1.2, colors: [0x2b2140, 0xfffdf5] },
+  aquario: { name: 'Aquário', value: 1200, half: [0.8, 0.45, 0.4], mass: 48, fragility: 2, colors: [0x9ad4ff, 0xff8c42] },
 };
 
 function part(group, w, h, d, color, x, y, z, extra = {}) {
@@ -64,23 +66,54 @@ function buildVisual(id, def) {
   return g;
 }
 
-export function createFurniture(R, world, root, id, position, { densityScale = 1 } = {}) {
-  const def = FURNITURE[id];
+// Caixas do colisor (meia-medida + centro) de cada móvel, no espaço local.
+function shapes(id, def) {
   const [hx, hy, hz] = def.half;
+  if (id === 'sofa') {
+    return [
+      { h: [hx, hy * 0.5, hz], c: [0, -hy * 0.5, 0] }, // assento
+      { h: [hx, hy * 0.5, hz * 0.3], c: [0, hy * 0.5, -hz * 0.7] }, // encosto
+      { h: [hx * 0.125, hy * 0.3, hz], c: [-hx * 0.875, hy * 0.2, 0] }, // braços
+      { h: [hx * 0.125, hy * 0.3, hz], c: [hx * 0.875, hy * 0.2, 0] },
+    ];
+  }
+  if (id === 'piano') {
+    return [
+      { h: [hx, hy, hz * 0.6], c: [0, 0, -hz * 0.4] }, // corpo
+      { h: [hx * 0.95, hy * 0.08, hz * 0.45], c: [0, -hy * 0.05, hz * 0.45] }, // teclado
+      { h: [hx * 0.075, hy * 0.5, hz * 0.075], c: [-hx * 0.85, -hy * 0.5, hz * 0.7] }, // pernas
+      { h: [hx * 0.075, hy * 0.5, hz * 0.075], c: [hx * 0.85, -hy * 0.5, hz * 0.7] },
+    ];
+  }
+  return [{ h: [hx, hy, hz], c: [0, 0, 0] }];
+}
+
+export function createFurniture(R, world, root, id, position, { massScale = 1 } = {}) {
+  const def = FURNITURE[id];
+  const [, hy] = def.half;
   const body = world.createRigidBody(
     R.RigidBodyDesc.dynamic()
       .setTranslation(position.x, position.y + hy + 0.02, position.z)
       .setLinearDamping(0.05)
-      .setAngularDamping(0.4)
+      .setAngularDamping(0.3)
       .setCcdEnabled(true),
   );
-  const collider = world.createCollider(
-    R.ColliderDesc.cuboid(hx, hy, hz).setDensity(def.density * densityScale).setFriction(0.8).setRestitution(0.1),
-    body,
+  const parts = shapes(id, def);
+  const volume = parts.reduce((a, p) => a + p.h[0] * p.h[1] * p.h[2] * 8, 0);
+  const density = (def.mass * massScale) / volume;
+  const colliders = parts.map((p) =>
+    world.createCollider(
+      R.ColliderDesc.cuboid(...p.h)
+        .setTranslation(...p.c)
+        .setDensity(density)
+        .setFriction(0.75)
+        .setRestitution(0.05),
+      body,
+    ),
   );
   const mesh = buildVisual(id, def);
   root.add(mesh);
-  return { id, def, body, collider, mesh, integrity: 100, prevVel: { x: 0, y: 0, z: 0 }, grace: 0.5 };
+  return { id, def, body, collider: colliders[0], colliders, mesh, integrity: 100, prevVel: { x: 0, y: 0, z: 0 }, grace: 0.5 };
 }
 
 export function syncFurniture(f, time) {

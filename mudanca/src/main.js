@@ -15,6 +15,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 {
@@ -35,8 +37,8 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe9ff, 70, 160);
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 1.4));
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
+scene.add(new THREE.HemisphereLight(0xdff1ff, 0x8a6a4a, 1.6));
+const sun = new THREE.DirectionalLight(0xffe2b8, 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 80 });
@@ -57,7 +59,7 @@ window.addEventListener('resize', resize);
 resize();
 
 // ── Constantes ─────────────────────────────────────────────────────
-const GRAVITY = -20;
+const GRAVITY = -16;
 const DT = 1 / 60;
 // Câmera de frente pro morro, um pouco de lado; controles alinhados ao mundo
 // (A/D anda pelo trecho, W vai pro fundo/trecho de cima).
@@ -177,11 +179,12 @@ function buildRun() {
   scene.add(root);
   world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
   world.timestep = DT;
+  world.numSolverIterations = 8;
 
   level = buildLevel(RAPIER, world, root);
   const sp = level.spawn;
   furniture = createFurniture(RAPIER, world, root, state.item, { x: sp.x, y: 0, z: sp.z }, {
-    densityScale: state.playerCount === 1 ? 0.6 : 1,
+    massScale: state.playerCount === 1 ? 0.65 : 1,
   });
   furniture.fall = { falling: false, peak: 0 };
   furniture.lastHit = -1;
@@ -349,7 +352,7 @@ function win() {
   setTimeout(() => sfx.coin(), 500);
   const ft = furniture.body.translation();
   popup(`+${fmt(earned)}`, new THREE.Vector3(ft.x, ft.y + 1, ft.z), camera, { cls: 'big green' });
-  npc.body.setLinvel({ x: 0, y: 6, z: 0 }, true);
+  npc.body.setLinvel({ x: 0, y: 5, z: 0 }, true);
   const i = furniture.integrity;
   const line = i > 85 ? 'PERFEITO! Vou indicar pra todo mundo da rua!' : i > 50 ? 'Tá... ok. Tem um amassadinho aqui, ó.' : 'TÁ TODO AMASSADO!! Mas pelo menos chegou.';
   const isRecord = saveBest({ height: TOP_Y, time: run.time });
@@ -376,9 +379,10 @@ function win() {
   }, 2000);
 }
 
-function knockPlayer(p, dir, strength, events) {
-  p.body.applyImpulse({ x: dir.x * strength, y: 3.5, z: dir.z * strength }, true);
-  p.knock(events);
+// Derruba o jogador (vira boneco de pano) com um tranco de `speed` m/s na direção `dir`.
+function knockPlayer(p, dir, speed, events) {
+  const m = 48;
+  p.knock(events, { x: dir.x * speed * m, y: 3.5 * m, z: dir.z * speed * m });
 }
 
 function damageFurniture(amount, pos) {
@@ -463,7 +467,7 @@ function physicsStep(dt) {
 
   const candidates = [];
   if (furniture && !furniture.broken) candidates.push(furniture);
-  for (const p of players) candidates.push({ body: p.body, collider: p.collider });
+  for (const p of players) candidates.push({ body: p.body, collider: p.collider, player: p });
 
   players.forEach((p, i) => {
     const input = active ? readInputCache[i] : { x: 0, z: 0 };
@@ -475,8 +479,14 @@ function physicsStep(dt) {
       });
     }
     p.step(dt, move, pending[i].jump, GRAVITY, events, timeScale < 1);
+    p.holdStep(dt, events);
     pending[i].jump = false;
   });
+  // Móvel segurado gira menos (as mãos seguram o balanço).
+  if (furniture && !furniture.broken) {
+    const holders = players.filter((p) => p.grab && p.grab.target === furniture).length;
+    furniture.body.setAngularDamping(holders ? 1.5 + holders : 0.3);
+  }
   if (furniture && !furniture.broken) npc.lookAt = furniture.body.translation();
   npc.step(dt, { x: 0, z: 0 }, false, GRAVITY, [], true);
 
@@ -519,12 +529,13 @@ function physicsStep(dt) {
     }
     if (!active) continue;
     if (h.target.kind === 'player') {
-      knockPlayer(h.target.player, h.dir, 5, events);
+      knockPlayer(h.target.player, h.dir, h.kind === 'dog' ? 4 : 5, events);
       const t = h.target.body.translation();
       popup(h.kind === 'dog' ? pick(['AU AU!', 'AUUU!', 'RRRAU!']) : 'SPLASH!', new THREE.Vector3(t.x, t.y + 1.2, t.z), camera, { cls: 'yellow' });
       if (h.kind === 'dog') sfx.bark();
     } else if (furniture && !furniture.broken) {
-      furniture.body.applyImpulse({ x: h.dir.x * 4, y: 2, z: h.dir.z * 4 }, true);
+      const m = furniture.body.mass();
+      furniture.body.applyImpulse({ x: h.dir.x * 1.2 * m, y: 0.6 * m, z: h.dir.z * 1.2 * m }, true);
       if (h.kind === 'dog') sfx.bark();
       damageFurniture(h.kind === 'dog' ? 3 : 5 * furniture.def.fragility, h.pos);
     }
@@ -538,6 +549,9 @@ function physicsStep(dt) {
       dust(new THREE.Vector3(t.x, t.y - 0.6, t.z), 1.2);
     } else if (e.type === 'land' && e.player.grounded) {
       dust(new THREE.Vector3(t.x, t.y - 0.7, t.z), 0.5);
+    } else if (e.type === 'slip') {
+      popup(pick(['ESCORREGOU!', 'SOLTOU!', 'OPS!']), new THREE.Vector3(t.x, t.y + 1, t.z), camera, { cls: 'yellow' });
+      sfx.release();
     }
   }
 
@@ -566,10 +580,7 @@ function physicsStep(dt) {
     const pt = p.body.translation();
     if (pt.y < -5) {
       // Saiu do mapa: volta pra rua, perto do caminhão.
-      p.release();
-      p.body.setTranslation({ x: level.spawn.x, y: 2, z: level.spawn.z + 3 }, true);
-      p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      p.prevVel = { x: 0, y: 0, z: 0 };
+      p.resetTo(level.spawn.x, 2, level.spawn.z + 3);
     }
   }
 }
@@ -643,6 +654,7 @@ function updateHud() {
 
 // ── Loop ───────────────────────────────────────────────────────────
 let readInputCache = [];
+let debugInput = null; // testes automatizados podem dirigir os jogadores
 let acc = 0;
 let last = performance.now();
 let hudTimer = 0;
@@ -652,7 +664,13 @@ function frame(now) {
   last = now;
   time += realDt;
 
-  readInputCache = players.map((_, i) => readPlayer(i, state.playerCount));
+  readInputCache = players.map((_, i) => {
+    const d = debugInput && debugInput[i];
+    if (!d) return readPlayer(i, state.playerCount);
+    const out = { ...d };
+    d.jump = d.grab = false; // pulos e pegadas do teste valem um quadro só
+    return out;
+  });
   if (state.mode === 'playing') {
     readInputCache.forEach((inp, i) => {
       if (inp.jump) pending[i].jump = true;
@@ -681,7 +699,19 @@ function frame(now) {
     if (steps === 4) acc = 0;
   }
 
-  for (const p of players) p.sync(realDt, time);
+  for (const p of players) {
+    p.sync(realDt, time);
+    // Poeirinha dos passos
+    if (!p.ragdoll && p.grounded && state.mode === 'playing') {
+      const v = p.body.linvel();
+      p.stepDust = (p.stepDust || 0) - realDt * Math.hypot(v.x, v.z);
+      if (p.stepDust <= 0) {
+        p.stepDust = 1.6;
+        const t = p.body.translation();
+        dust(new THREE.Vector3(t.x, t.y - 0.72, t.z), 0.15, 0xd8cbb5);
+      }
+    }
+  }
   npc.sync(realDt, time);
   if (furniture && !furniture.broken) syncFurniture(furniture, time);
   for (const d of debris) {
@@ -723,6 +753,9 @@ if (new URLSearchParams(location.search).has('debug')) {
     get furniture() { return furniture; },
     get level() { return level; },
     startRun,
+    setInput(arr) {
+      debugInput = arr;
+    },
     // Leva o móvel e os jogadores (soltos) para (x, y, z), móvel no meio, jogadores dos lados em x.
     teleport(x, y, z) {
       for (const p of players) p.release();
@@ -735,9 +768,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       furniture.fall.peak = y;
       furniture.grace = 0.5;
       players.forEach((p, i) => {
-        p.body.setTranslation({ x: x + (i ? 1 : -1) * (hx + 0.85), y: y + 0.8, z }, true);
-        p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        p.prevVel = { x: 0, y: 0, z: 0 };
+        p.resetTo(x + (i ? 1 : -1) * (hx + 0.85), y + 0.8, z);
         p.fall.peak = y;
       });
     },
