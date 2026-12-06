@@ -178,3 +178,29 @@ via Playwright) está em `tests/editor/e2e-browser.mjs`, com instruções no top
 - [`foodcreator-editor/`](foodcreator-editor/README.md): primeira versão do editor, como
   aplicativo desktop (Python + PySide6 + FFmpeg). Foi substituída pelo editor no site
   (`/editor`), que usa as mesmas regras de edição; fica no repositório como referência.
+
+## Obby Aventura 2D (`/obby`)
+
+Jogo de plataforma (obby) em 2D, em canvas, sem dependências novas.
+
+- **Personagens:** Léo (homem) ou Bia (mulher), escolhidos pelo jogador. Só
+  muda a aparência: os dois correm e pulam igual.
+- **Fases:** 6, de Fácil a Extremo — espinhos, buracos, lava, trampolins,
+  plataformas atravessáveis, plataformas móveis, blocos que caem e serras.
+  Checkpoints, moedas, cronômetro, contador de quedas e recordes.
+- **Controles:** ← → / A D para andar, Espaço / ↑ / W para pular (segurar
+  pula mais alto), Esc / P pausa, R volta ao checkpoint. No celular aparecem
+  botões na tela.
+- O progresso (personagem, fases liberadas, recordes) fica no `localStorage`.
+
+Código: `lib/obby/` (motor de física, fases, desenho, save) e
+`components/obby/` (telas). As fases são mapas de texto em
+`lib/obby/levels.ts` (legenda em `lib/obby/types.ts`).
+
+```bash
+npm run test:obby
+```
+
+Os testes cobrem a física e os obstáculos, e um robô (`tests/obby/solver.mjs`)
+joga cada fase com o motor de verdade para provar que todas podem ser
+terminadas. Mexeu numa fase? Rode os testes.
