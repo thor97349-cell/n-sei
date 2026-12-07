@@ -1,4 +1,5 @@
-// Teclado (2 jogadores no mesmo teclado) + controles (Gamepad API).
+// Teclado (2 jogadores no mesmo teclado) + controles (Gamepad API) + toque (jogador 1).
+import { consumeTouch } from './touch.js';
 
 const keys = new Set();
 const pressedThisFrame = new Set();
@@ -71,6 +72,13 @@ export function readPlayer(i, playerCount) {
     z += pad.z;
     jump = jump || pad.jump;
     grab = grab || pad.grab;
+  }
+  if (i === 0) {
+    const t = consumeTouch();
+    x += t.x;
+    z += t.z;
+    jump = jump || t.jump;
+    grab = grab || t.grab;
   }
   const len = Math.hypot(x, z);
   if (len > 1) {

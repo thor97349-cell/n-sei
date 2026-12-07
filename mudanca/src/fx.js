@@ -15,6 +15,13 @@ export function initFx(s) {
   scene = s;
 }
 
+// O replay escuta os efeitos (nome + argumentos) pra repetir na hora certa.
+let logger = null;
+export function setFxLogger(fn) {
+  logger = fn;
+}
+const v3 = (p) => new THREE.Vector3(p.x, p.y, p.z);
+
 export function clearFx() {
   for (const p of particles) {
     scene.remove(p.mesh);
@@ -31,7 +38,7 @@ function spawn({ pos, vel, color, size, life, gravity = -9, shape = 'sphere', sp
   particles.push({ mesh, vel, life, maxLife: life, gravity, size, spin, rot: new THREE.Vector3(Math.random(), Math.random(), Math.random()) });
 }
 
-export function dust(pos, strength = 1, color = 0xf3ecdb) {
+function dustRaw(pos, strength = 1, color = 0xf3ecdb) {
   const n = Math.round(5 + strength * 6);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -47,7 +54,7 @@ export function dust(pos, strength = 1, color = 0xf3ecdb) {
   }
 }
 
-export function confetti(pos, count = 120) {
+function confettiRaw(pos, count = 120) {
   const colors = [0xff5a5f, 0xffd23f, 0x59e08a, 0x4aa8ff, 0xb46cff, 0xff8c42];
   for (let i = 0; i < count; i++) {
     spawn({
@@ -64,7 +71,7 @@ export function confetti(pos, count = 120) {
 }
 
 // Melancia estourando: pedaços vermelhos e verdes.
-export function splat(pos) {
+function splatRaw(pos) {
   for (let i = 0; i < 22; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = 2 + Math.random() * 4;
@@ -81,7 +88,7 @@ export function splat(pos) {
   }
 }
 
-export function windStreaks(center, dir) {
+function windStreaksRaw(center, dir) {
   for (let i = 0; i < 25; i++) {
     spawn({
       pos: new THREE.Vector3(center.x + (Math.random() - 0.5) * 16, center.y + Math.random() * 4, center.z - dir * (6 + Math.random() * 3)),
@@ -95,6 +102,24 @@ export function windStreaks(center, dir) {
     });
   }
 }
+
+export function dust(pos, strength = 1, color = 0xf3ecdb) {
+  logger?.('dust', [v3(pos), strength, color]);
+  dustRaw(pos, strength, color);
+}
+export function confetti(pos, count = 120) {
+  logger?.('confetti', [v3(pos), count]);
+  confettiRaw(pos, count);
+}
+export function splat(pos) {
+  logger?.('splat', [v3(pos)]);
+  splatRaw(pos);
+}
+export function windStreaks(center, dir) {
+  logger?.('windStreaks', [v3(center), dir]);
+  windStreaksRaw(center, dir);
+}
+export const fxRaw = { dust: dustRaw, confetti: confettiRaw, splat: splatRaw, windStreaks: windStreaksRaw };
 
 export function updateFx(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -123,6 +148,7 @@ export function updateFx(dt) {
 const popupLayer = () => document.getElementById('popups');
 const proj = new THREE.Vector3();
 export function popup(text, worldPos, camera, { cls = '', offsetY = 0 } = {}) {
+  logger?.('popup', [text, worldPos ? v3(worldPos) : null, { cls, offsetY }]);
   const el = document.createElement('div');
   el.className = 'popup ' + cls;
   el.textContent = text;

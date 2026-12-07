@@ -5,30 +5,36 @@
 import * as THREE from 'three';
 import { mat } from './level.js';
 import { sfx } from './audio.js';
+import { patternTexture } from './textures.js';
 
 const HALF_H = 0.35;
 const RADIUS = 0.38;
 const MASS = 70;
 const HAND_LOCAL = new THREE.Vector3(0, 0.2, 0.62);
 const REACH = 1.0;
-// Mão de mola
+// Mão de mola (rigidez e amortecimento máximos; coisa leve usa menos, senão voa)
 const GRIP_K = 2200;
 const GRIP_C = 300;
-const GRIP_MAX = 1050; // N: ergue uns 65 kg com a gravidade do jogo
-const SLIP_DIST = 1.35;
-// Andar
-const SPEED = 5.2;
-const SPEED_HOLD = 3.9;
 const ACCEL = 14; // quão rápido chega na velocidade alvo (1/s)
-const MAX_FORCE_GROUND = MASS * 32;
-const MAX_FORCE_AIR = MASS * 7;
-const JUMP_V = 6.4;
 const COYOTE = 0.13;
 const JUMP_BUFFER = 0.14;
 // Ragdoll
 const RAGDOLL_GROUP = (0x0002 << 16) | 0xfffd; // partes de ragdoll não colidem entre si
 
-const tmpV = new THREE.Vector3();
+// Números do corpo. Ferramentas da lojinha e regras do desafio mexem aqui.
+export const DEFAULT_TUNE = {
+  gripMax: 1050, // N: ergue uns 65 kg com a gravidade do jogo
+  slipDist: 1.35, // esticou mais que isso, a mão escorrega
+  speed: 5.2,
+  speedHold: 3.9,
+  jumpV: 6.4,
+  groundForce: 32, // aceleração máxima no chão (m/s²); na chuva cai muito
+  airForce: 7,
+  knockImpact: 10, // tranco (m/s) que derruba
+  fallKnockV: 12.5, // caindo mais rápido que isso vira boneco
+  recover: 1.5, // segundos mínimos no chão antes de levantar
+};
+
 const tmpQ = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -40,15 +46,82 @@ function angleDiff(a, b) {
 }
 const v3 = (p) => new THREE.Vector3(p.x, p.y, p.z);
 const quat = (q) => new THREE.Quaternion(q.x, q.y, q.z, q.w);
+const smooth = (c, o = {}) => mat(c, { flatShading: false, roughness: 0.6, ...o });
+
+// ── Chapéus ─────────────────────────────────────────────────────────
+// Cada um monta o chapéu num grupo posicionado no topo da cabeça.
+function buildHat(kind, color) {
+  const g = new THREE.Group();
+  const top = HALF_H + 0.1;
+  const add = (geo, m, x = 0, y = 0, z = 0) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  if (kind === 'palha') {
+    add(new THREE.CylinderGeometry(0.62, 0.66, 0.03, 24), smooth(0xe8c873), 0, top + 0.12, 0);
+    add(new THREE.CylinderGeometry(0.27, 0.31, 0.24, 20), smooth(0xe8c873), 0, top + 0.25, 0);
+    add(new THREE.CylinderGeometry(0.315, 0.315, 0.06, 20), smooth(0xd6323a), 0, top + 0.17, 0);
+  } else if (kind === 'capacete') {
+    add(new THREE.SphereGeometry(RADIUS * 1.08, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), smooth(0xffc400, { roughness: 0.35 }), 0, top - 0.02, 0);
+    add(new THREE.CylinderGeometry(0.47, 0.47, 0.03, 24), smooth(0xffc400, { roughness: 0.35 }), 0, top + 0.02, 0.04);
+    add(new THREE.BoxGeometry(0.06, 0.06, 0.42), smooth(0xffd84d, { roughness: 0.35 }), 0, top + 0.4, 0);
+    add(new THREE.CylinderGeometry(0.06, 0.07, 0.07, 12), mat(0xfff6c8, { emissive: 0xfff0a0, emissiveIntensity: 0.8 }), 0, top + 0.25, 0.36).rotation.x = Math.PI / 2;
+  } else if (kind === 'gorro') {
+    const dome = add(new THREE.SphereGeometry(RADIUS * 1.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), smooth(color), 0, top - 0.04, 0);
+    dome.scale.y = 1.3;
+    add(new THREE.CylinderGeometry(RADIUS * 1.07, RADIUS * 1.07, 0.1, 18), smooth(0xffffff), 0, top - 0.02, 0);
+    add(new THREE.SphereGeometry(0.11, 10, 8), smooth(0xffffff), 0, top + 0.5, 0);
+  } else if (kind === 'cowboy') {
+    const brim = add(new THREE.CylinderGeometry(0.6, 0.6, 0.03, 24), smooth(0x8b5a2b), 0, top + 0.12, 0);
+    brim.scale.set(1, 1, 0.85);
+    add(new THREE.CylinderGeometry(0.24, 0.3, 0.3, 16), smooth(0x8b5a2b), 0, top + 0.28, 0);
+    add(new THREE.CylinderGeometry(0.305, 0.305, 0.05, 16), smooth(0x2b2140), 0, top + 0.17, 0);
+    for (const sx of [-1, 1]) {
+      const side = add(new THREE.BoxGeometry(0.22, 0.03, 0.6), smooth(0x8b5a2b), sx * 0.5, top + 0.18, 0);
+      side.rotation.z = sx * 0.55;
+    }
+  } else if (kind === 'chef') {
+    add(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 18), smooth(0xffffff), 0, top + 0.2, 0);
+    const puff = add(new THREE.SphereGeometry(0.38, 16, 10), smooth(0xffffff), 0, top + 0.45, 0);
+    puff.scale.y = 0.75;
+  } else if (kind === 'coroa') {
+    const gold = mat(0xffcc33, { flatShading: false, roughness: 0.25, metalness: 0.6, emissive: 0x553300, emissiveIntensity: 0.4 });
+    add(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 18, 1, true), gold, 0, top + 0.18, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      add(new THREE.ConeGeometry(0.07, 0.18, 6), gold, Math.cos(a) * 0.27, top + 0.33, Math.sin(a) * 0.27);
+      add(new THREE.SphereGeometry(0.035, 8, 6), mat([0xff3355, 0x33aaff, 0x55ff88][i % 3], { emissive: 0x331111 }), Math.cos(a) * 0.3, top + 0.18, Math.sin(a) * 0.3);
+    }
+  } else if (kind === 'unicornio') {
+    add(new THREE.TorusGeometry(0.33, 0.035, 8, 24), smooth(0xffffff), 0, top + 0.02, 0).rotation.x = Math.PI / 2;
+    const horn = add(new THREE.ConeGeometry(0.09, 0.45, 12), mat(0xffd6f5, { flatShading: false, emissive: 0x442244, roughness: 0.3 }), 0, top + 0.35, 0.18);
+    horn.rotation.x = 0.35;
+    for (const sx of [-1, 1]) {
+      const ear = add(new THREE.ConeGeometry(0.07, 0.16, 8), smooth(0xffffff), sx * 0.24, top + 0.16, 0.02);
+      ear.rotation.z = -sx * 0.4;
+    }
+  } else {
+    // Boné da firma
+    add(new THREE.SphereGeometry(RADIUS * 1.03, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), smooth(color), 0, top, 0);
+    const brim = add(new THREE.BoxGeometry(0.5, 0.04, 0.32), smooth(color), 0, top + 0.02, 0.38);
+    brim.rotation.x = 0.12;
+  }
+  return g;
+}
 
 export class Player {
-  constructor(R, world, root, { index, name, color, hat, position }) {
+  // look: { color, pattern, hat, hatColor }; tune: números do corpo (DEFAULT_TUNE + ajustes)
+  constructor(R, world, root, { index, name, look, position, tune = {} }) {
     this.R = R;
     this.world = world;
     this.root = root;
     this.index = index;
     this.name = name;
-    this.color = color;
+    this.look = { color: 0xff8c42, pattern: null, hat: 'bone', hatColor: 0x4aa8ff, ...look };
+    this.tune = { ...DEFAULT_TUNE, ...tune };
     this.capsule = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y + HALF_H + RADIUS + 0.05, position.z)
@@ -71,6 +144,7 @@ export class Player {
     this.knocked = 0;
     this.grounded = false;
     this.wasGrounded = true;
+    this.airTime = 0;
     this.coyote = 0;
     this.jumpBuffer = 0;
     this.prevVel = { x: 0, y: 0, z: 0 };
@@ -85,7 +159,7 @@ export class Player {
     this.strain = 0; // quanto está fazendo força (0..1), pro rosto
     this.pitch = index === 0 ? 1 : index === 1 ? 1.35 : 1.7;
 
-    this.buildMesh(color, hat);
+    this.buildMesh();
   }
 
   // Corpo físico ativo (cápsula ou o tronco do ragdoll) e seu colisor.
@@ -96,13 +170,16 @@ export class Player {
     return this.ragdoll ? this.ragdoll.coreCollider : this.capsuleCollider;
   }
 
-  buildMesh(color, hatColor) {
+  buildMesh() {
     const root = this.root;
+    const { color, pattern, hat, hatColor } = this.look;
     const g = new THREE.Group();
     const rig = new THREE.Group();
     g.add(rig);
-    const smooth = (c, o = {}) => mat(c, { flatShading: false, roughness: 0.6, ...o });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(RADIUS, HALF_H * 2, 8, 16), smooth(color));
+    const shirt = pattern
+      ? new THREE.MeshStandardMaterial({ map: patternTexture(pattern, color), roughness: 0.65 })
+      : smooth(color);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(RADIUS, HALF_H * 2, 8, 16), shirt);
     body.castShadow = true;
     rig.add(body);
     // Calça (metade de baixo)
@@ -148,14 +225,7 @@ export class Player {
     this.mouth.position.set(0, 0.2, 0.36);
     this.mouth.scale.set(1.2, 0.35, 0.5);
     rig.add(this.mouth);
-    // Boné
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(RADIUS * 1.03, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), smooth(hatColor));
-    cap.position.y = HALF_H + 0.1;
-    rig.add(cap);
-    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.32), smooth(hatColor));
-    brim.position.set(0, HALF_H + 0.12, 0.38);
-    brim.rotation.x = 0.12;
-    rig.add(brim);
+    rig.add(buildHat(hat, hatColor));
 
     // Pernas com sapato
     this.legs = [];
@@ -177,7 +247,7 @@ export class Player {
     // Braços: cilindro do ombro até a mão (em coordenadas de mundo)
     this.arms = [];
     for (const sx of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1, 8), smooth(color));
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1, 8), pattern ? shirt : smooth(color));
       arm.castShadow = true;
       const hand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), smooth(0xffd2a6));
       hand.castShadow = true;
@@ -217,6 +287,40 @@ export class Player {
     root.add(g);
   }
 
+  // Lanterna na testa (modo noite).
+  addLantern() {
+    const spot = new THREE.SpotLight(0xfff0c8, 60, 22, 0.62, 0.55, 1.4);
+    spot.position.set(0, 0.55, 0.25);
+    spot.target.position.set(0, -1.2, 5);
+    this.rig.add(spot, spot.target);
+    const glow = new THREE.PointLight(0xffc98a, 4, 4, 1.5);
+    glow.position.set(0, 0.6, 0.6);
+    this.rig.add(glow);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.08, 12), mat(0xffffff, { emissive: 0xfff3c0, emissiveIntensity: 2 }));
+    lamp.rotation.x = Math.PI / 2;
+    lamp.position.set(0, 0.52, 0.36);
+    this.rig.add(lamp);
+  }
+
+  // Peças visuais soltas no mundo (pro replay gravar).
+  visualRoots() {
+    const out = [this.group];
+    for (const a of this.arms) out.push(a.arm, a.hand);
+    out.push(...this.ragLegs);
+    return out;
+  }
+
+  // Tira o boneco do mundo (a lojinha troca a roupa criando um novo).
+  dispose() {
+    if (this.ragdoll) {
+      for (const l of this.ragdoll.limbs) this.world.removeRigidBody(l.b);
+      this.world.removeRigidBody(this.ragdoll.core);
+      this.ragdoll = null;
+    }
+    this.world.removeRigidBody(this.capsule);
+    for (const r of this.visualRoots()) this.root.remove(r);
+  }
+
   setYaw(yaw) {
     tmpQ.setFromAxisAngle(UP, yaw);
     this.capsule.setRotation({ x: tmpQ.x, y: tmpQ.y, z: tmpQ.z, w: tmpQ.w }, true);
@@ -232,6 +336,7 @@ export class Player {
     return out.copy(this.grab.localPoint).applyQuaternion(quat(b.rotation())).add(v3(b.translation()));
   }
 
+  // Candidatos: { body, colliders|collider, owner?, player?, massEff? }
   tryGrab(candidates, onGrab) {
     if (this.grab) {
       this.release();
@@ -244,15 +349,17 @@ export class Player {
     let best = null;
     let bestD = Infinity;
     for (const c of candidates) {
-      if (c.body === this.body) continue;
+      if (c.body === this.body || (c.player && c.player === this)) continue;
       for (const col of c.colliders || [c.collider]) {
         const proj = col.projectPoint(hand, true);
         if (!proj) continue;
         const p = v3(proj.point);
         const d = p.distanceTo(hand);
         const dc = p.distanceTo(center);
-        if ((d < REACH || dc < REACH + 0.3) && d < bestD) {
-          bestD = d;
+        // Coisa pequena (prato, gato) conta um pouquinho mais perto, pra preferir o móvel
+        const score = d + (c.small ? 0.15 : 0);
+        if ((d < REACH || dc < REACH + 0.3) && score < bestD) {
+          bestD = score;
           best = { c, p };
         }
       }
@@ -270,8 +377,9 @@ export class Player {
     this.grabCooldown = 0.2;
   }
 
-  dropIfTarget(body) {
-    if (this.grab && this.grab.target.body === body) this.grab = null;
+  // Solta se estiver segurando algo que satisfaz `pred(target)`.
+  dropIf(pred) {
+    if (this.grab && pred(this.grab.target)) this.grab = null;
   }
 
   // Força da mão de mola (chamado antes do passo da física).
@@ -281,8 +389,8 @@ export class Player {
       return;
     }
     const t = this.grab.target;
-    // Alvo é um jogador que trocou de corpo (virou ragdoll ou levantou): solta.
-    if (t.player && t.player.body !== t.body) {
+    // Alvo é um jogador que trocou de corpo (virou ragdoll ou levantou), ou corpo que sumiu: solta.
+    if ((t.player && t.player.body !== t.body) || t.gone || !t.body.isValid?.()) {
       this.grab = null;
       return;
     }
@@ -290,18 +398,23 @@ export class Player {
     const grip = this.grabWorld();
     const delta = hand.clone().sub(grip);
     const dist = delta.length();
-    if (dist > SLIP_DIST) {
+    if (dist > this.tune.slipDist) {
       this.grab = null;
       this.grabCooldown = 0.4;
-      events.push({ type: 'slip', player: this });
+      events.push({ type: 'slip', player: this, target: t });
       return;
     }
+    // Coisa leve ganha mola mais mole (senão um prato sai voando a 2000 m/s²)
+    const m = t.massEff || t.body.mass() || 1;
+    const k = Math.min(GRIP_K, m * 150);
+    const c = Math.min(GRIP_C, 2 * Math.sqrt(k * m));
+    const fmax = Math.min(this.tune.gripMax, m * 60);
     const vHand = v3(this.body.linvel());
     const vGrip = v3(t.body.velocityAtPoint(grip));
-    const force = delta.multiplyScalar(GRIP_K).add(vHand.sub(vGrip).multiplyScalar(GRIP_C));
+    const force = delta.multiplyScalar(k).add(vHand.sub(vGrip).multiplyScalar(c));
     const mag = force.length();
-    if (mag > GRIP_MAX) force.multiplyScalar(GRIP_MAX / mag);
-    this.strain = THREE.MathUtils.lerp(this.strain, Math.min(1, mag / GRIP_MAX), 0.2);
+    if (mag > fmax) force.multiplyScalar(fmax / mag);
+    this.strain = THREE.MathUtils.lerp(this.strain, Math.min(1, mag / this.tune.gripMax), 0.2);
     const imp = force.multiplyScalar(dt);
     t.body.applyImpulseAtPoint({ x: imp.x, y: imp.y, z: imp.z }, { x: grip.x, y: grip.y, z: grip.z }, true);
     this.body.applyImpulse({ x: -imp.x, y: -imp.y, z: -imp.z }, true);
@@ -398,6 +511,7 @@ export class Player {
 
   // Passo de física. `move` em coordenadas de mundo.
   step(dt, move, jumpPressed, gravity, events, slow) {
+    const T = this.tune;
     this.grabCooldown = Math.max(0, this.grabCooldown - dt);
     if (jumpPressed) this.jumpBuffer = JUMP_BUFFER;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -407,36 +521,37 @@ export class Player {
       rd.time += dt;
       const v = rd.core.linvel();
       const speed = Math.hypot(v.x, v.y, v.z);
-      if ((rd.time > 1.5 && speed < 1.8) || rd.time > 4) this.recover();
+      if ((rd.time > T.recover && speed < 1.8) || rd.time > T.recover + 2.5) this.recover();
       return;
     }
 
     const v = this.capsule.linvel();
     // Pancada forte (variação de velocidade que não veio do próprio jogador) = vira boneco
     const impact = Math.hypot(v.x - this.prevVel.x, v.y - this.prevVel.y - gravity * dt, v.z - this.prevVel.z);
-    if (!slow && impact > 10) {
+    if (!slow && impact > T.knockImpact) {
       this.knock(events);
       return;
     }
     if (impact > 4) events.push({ type: 'land', player: this, strength: impact });
     // Caindo rápido = esperneia como boneco de pano
-    if (!slow && v.y < -12.5) {
+    if (!slow && v.y < -T.fallKnockV) {
       this.knock(events);
       return;
     }
 
     this.wasGrounded = this.grounded;
     this.grounded = this.checkGround();
+    this.airTime = this.grounded ? 0 : this.airTime + dt;
     this.coyote = this.grounded ? COYOTE : Math.max(0, this.coyote - dt);
     if (this.grounded && !this.wasGrounded && v.y < -3) this.squashVel -= 6;
 
     const holding = !!this.grab;
-    const maxSpeed = holding ? SPEED_HOLD : SPEED;
+    const maxSpeed = holding ? T.speedHold : T.speed;
     const moving = Math.hypot(move.x, move.z) > 0.1;
     if (moving || this.grounded) {
       const fx = MASS * ACCEL * (move.x * maxSpeed - v.x);
       const fz = MASS * ACCEL * (move.z * maxSpeed - v.z);
-      const fmax = this.grounded ? MAX_FORCE_GROUND : MAX_FORCE_AIR;
+      const fmax = MASS * (this.grounded ? T.groundForce : T.airForce);
       const fm = Math.hypot(fx, fz);
       const k = fm > fmax ? fmax / fm : 1;
       this.capsule.applyImpulse({ x: fx * k * dt, y: 0, z: fz * k * dt }, true);
@@ -446,9 +561,10 @@ export class Player {
       this.jumpBuffer = 0;
       this.coyote = 0;
       const lv = this.capsule.linvel();
-      this.capsule.setLinvel({ x: lv.x, y: JUMP_V, z: lv.z }, true);
+      this.capsule.setLinvel({ x: lv.x, y: T.jumpV, z: lv.z }, true);
       this.squashVel += 8;
       sfx.jump(this.pitch);
+      events.push({ type: 'jump', player: this });
     }
 
     // Virar pro lado que anda (ou pro que está segurando)

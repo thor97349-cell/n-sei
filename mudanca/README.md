@@ -50,7 +50,11 @@ e fica em `/mudanca`.
 
 - `src/main.js`: loop, regras (quedas, vitória, derrota), lore, mensagens, câmera, HUD.
 - `src/player.js`: personagem (movimento, mão de mola, ragdoll).
-- `src/furniture.js`: móveis (sofá, geladeira, piano, aquário) e quebra.
+- `src/furniture.js`: os 9 móveis, cada um com física própria, e a quebra.
+- `src/replay.js`: gravação contínua dos últimos 12 s, replay com câmera de cinema e exportação em vídeo.
+- `src/progress.js`: save local (dinheiro, recordes, roupas, conquistas). `src/ghost.js`: fantasma do recorde.
+- `src/daily.js`: desafio do dia. `src/shop.js`: lojinha. `src/achievements.js`: conquistas.
+- `src/env.js`: chuva, noite e trovão. `src/touch.js`: controles de toque.
 - `src/level.js`: o morro (trechos, cachorro, melancias, elevador, tábua, casa).
 - `src/textures.js`: texturas desenhadas em código (reboco, concreto, pedra, telha, madeira).
 - `src/fx.js`: partículas e textos na tela. `src/audio.js`: sons sintetizados.
@@ -70,4 +74,25 @@ Todo trecho tem 30 m, sobe 4 m (patamar, ladeira, patamar) e termina numa
 curva de 6 m livre pra virar pro trecho de cima, com murinho e seta no chão.
 Os obstáculos ficam nas beiradas e sempre deixam uma faixa de 1,6 m no meio.
 
-Móveis: sofá (normal), geladeira (alta, tomba fácil), aquário (frágil), piano (pesado).
+## Móveis
+
+Sofá (normal), geladeira (alta, tomba fácil), aquário (frágil), piano (pesado),
+colchão (5 partes com juntas de mola: dobra e escorrega), caixa de louça
+(cada prato quebra sozinho; a entrega paga pelo que sobrar), guarda-roupa (as
+portas abrem com o balanço e caem com pancada forte), TV de tubo (chia quando
+apanha) e caixinha do gato (com pancada, o gato foge e precisa ser pego de volta).
+
+## Extras
+
+- **Replay e vídeo**: toda queda ou quebra vira replay em câmera lenta. Dá pra
+  gravar o replay em vídeo (com som) e compartilhar ou baixar.
+- **Dinheiro e lojinha**: cada entrega paga conforme o estado do móvel. A
+  lojinha vende chapéus, estampas, cores e ferramentas (até 2 por subida).
+- **Desafio do dia**: um móvel e dois modificadores sorteados pela data
+  (chuva, noite, ventania, lua, cachorrada, pressa, melancia, pesado). Paga em dobro.
+- **Fantasma**: o melhor tempo de cada móvel vira um fantasma que sobe junto.
+- **Conquistas**: 20 conquistas, com tela de progresso.
+- **Toque**: no celular aparece um analógico e botões de pular e agarrar.
+
+O jogo online ficou de fora: precisa de servidor e de sincronizar a física
+entre as máquinas, e isso é um projeto à parte.

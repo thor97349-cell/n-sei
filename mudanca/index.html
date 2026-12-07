@@ -2,24 +2,33 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#ff8c42" />
+    <meta name="description" content="Jogo de física cooperativo: leve o móvel até o alto do morro sem checkpoint. Caiu, desceu." />
     <title>Mudança no Morro</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
+    <canvas id="replay-canvas" class="hidden"></canvas>
+    <button id="btn-replay-skip" class="hidden">Pular ▶▶</button>
 
     <div id="hud" class="hidden">
       <div class="card hud-left">
         <div class="hud-title" id="hud-item">Sofá</div>
         <div class="bar"><div id="hud-integrity" class="bar-fill"></div></div>
         <div class="hud-small" id="hud-integrity-text">Inteiro: 100%</div>
+        <div class="hud-small" id="hud-extra"></div>
         <div class="hud-row">
           <span id="hud-time">0:00</span>
           <span id="hud-falls">Quedas: 0</span>
         </div>
+        <div class="hud-small" id="hud-ghost"></div>
       </div>
-      <div class="tier-pill" id="hud-tier">Trecho 1/8</div>
+      <div class="hud-center">
+        <div class="tier-pill" id="hud-tier">Trecho 1/8</div>
+        <div class="hud-mods" id="hud-mods"></div>
+      </div>
       <div class="card hud-right">
         <div class="height-col">
           <div class="height-track">
@@ -33,34 +42,61 @@
           <div class="hud-small">de 32 m</div>
         </div>
       </div>
-      <div class="hint">Esc pausa</div>
+      <div class="hint">Esc pausa · M som</div>
     </div>
 
     <div id="chat"></div>
     <div id="popups"></div>
+    <div id="toasts"></div>
+
+    <div id="touch" class="hidden">
+      <div id="stick"><div id="stick-knob"></div></div>
+      <button class="t-btn t-pause" data-touch="pause" aria-label="pausa">II</button>
+      <button class="t-btn t-jump" data-touch="jump">PULA</button>
+      <button class="t-btn t-grab" data-touch="grab">AGARRA</button>
+    </div>
 
     <div id="screen-title" class="screen hidden">
-      <div class="panel">
-        <h1>MUDANÇA<br /><span>no Morro</span></h1>
-        <p class="tagline">Leve o móvel até a casa da Dona Cleide, lá no alto.<br /><b>Sem checkpoint.</b> Caiu, desceu.</p>
-        <div class="label">Quem vai</div>
-        <div class="choice">
-          <button data-players="1">1 jogador</button>
-          <button data-players="2">2 jogadores</button>
+      <div class="panel title-panel">
+        <div class="title-col">
+          <h1>MUDANÇA<br /><span>no Morro</span></h1>
+          <p class="tagline">Leve o móvel até a casa da Dona Cleide, lá no alto.<br /><b>Sem checkpoint.</b> Caiu, desceu.</p>
+          <div class="title-bar">
+            <div class="wallet" id="title-wallet" title="sua carteira">R$ 0</div>
+            <button id="btn-shop">🛒 Lojinha</button>
+            <button id="btn-ach">🏆 <span id="ach-count">0/20</span></button>
+            <button id="btn-mute" title="som (M)">🔊</button>
+          </div>
+          <div class="daily">
+            <div class="daily-head">
+              <span class="daily-kicker">DESAFIO DO DIA · paga em dobro</span>
+              <span class="daily-streak" id="daily-streak"></span>
+            </div>
+            <div class="daily-item" id="daily-item">Sofá</div>
+            <div class="daily-mods" id="daily-mods"></div>
+            <div class="daily-foot">
+              <span class="hud-small" id="daily-status"></span>
+              <button id="btn-daily" class="primary">Jogar o desafio</button>
+            </div>
+          </div>
         </div>
-        <div class="label">O que vai levar</div>
-        <div class="choice items">
-          <button data-item="sofa" data-hint="40 kg">Sofá<small>40 kg</small></button>
-          <button data-item="geladeira" data-hint="62 kg · tomba fácil">Geladeira<small>62 kg · tomba fácil</small></button>
-          <button data-item="aquario" data-hint="48 kg · frágil">Aquário<small>48 kg · frágil</small></button>
-          <button data-item="piano" data-hint="95 kg · boa sorte">Piano<small>95 kg · boa sorte</small></button>
-        </div>
-        <button id="btn-start" class="primary big-btn">Começar a mudança</button>
-        <div class="controls">
-          <div><b>Jogador 1:</b> WASD anda · Espaço pula · E agarra/solta</div>
-          <div><b>Jogador 2:</b> Setas anda · Enter pula · Shift direito agarra/solta</div>
-          <div class="hud-small">Controle também funciona: analógico, A pula, X agarra.</div>
-          <div class="hud-small">Cada um aguenta uns 65 kg. Móvel pesado? Os dois puxam juntos. Esticou demais, escorrega da mão.</div>
+        <div class="title-col">
+          <div class="label">Quem vai</div>
+          <div class="choice">
+            <button data-players="1">1 jogador</button>
+            <button data-players="2">2 jogadores</button>
+          </div>
+          <div class="label">O que vai levar</div>
+          <div class="choice items" id="item-grid"></div>
+          <button id="btn-start" class="primary big-btn">Começar a mudança</button>
+          <button id="btn-ghost" class="link-btn">👻 Fantasma do recorde: ligado</button>
+          <details class="controls">
+            <summary>Controles</summary>
+            <div><b>Jogador 1:</b> WASD anda · Espaço pula · E agarra/solta</div>
+            <div><b>Jogador 2:</b> Setas anda · Enter pula · Shift direito agarra/solta</div>
+            <div class="hud-small">Controle também funciona: analógico, A pula, X agarra. No celular: dedão na esquerda anda.</div>
+            <div class="hud-small">Cada um aguenta uns 65 kg. Móvel pesado? Os dois puxam juntos. Esticou demais, escorrega da mão.</div>
+          </details>
         </div>
       </div>
     </div>
@@ -89,13 +125,49 @@
       </div>
     </div>
 
+    <div id="screen-shop" class="screen side hidden">
+      <div class="panel shop">
+        <div class="shop-head">
+          <h2>Lojinha do Seu Jurandir</h2>
+          <div class="wallet" id="shop-wallet">R$ 0</div>
+        </div>
+        <div class="choice tabs">
+          <button data-shop-player="0">Jogador 1</button>
+          <button data-shop-player="1">Jogador 2</button>
+        </div>
+        <div class="shop-msg" id="shop-msg"></div>
+        <div class="label">Chapéu</div>
+        <div class="shop-grid" id="shop-hats"></div>
+        <div class="label">Cor da camisa</div>
+        <div class="swatches" id="shop-colors"></div>
+        <div class="label">Estampa</div>
+        <div class="shop-grid" id="shop-patterns"></div>
+        <div class="label">Cor do boné e do gorro</div>
+        <div class="swatches" id="shop-hatcolors"></div>
+        <div class="label">Ferramentas da equipe <span class="hud-small" id="shop-tools-count"></span></div>
+        <div class="tools" id="shop-tools"></div>
+        <div class="buttons"><button id="btn-shop-back" class="primary">Voltar</button></div>
+      </div>
+    </div>
+
+    <div id="screen-ach" class="screen hidden">
+      <div class="panel wide">
+        <h1 class="small-h">CONQUISTAS</h1>
+        <p class="hud-small" id="ach-summary"></p>
+        <div class="ach-list" id="ach-list"></div>
+        <div class="buttons"><button id="btn-ach-back" class="primary">Voltar</button></div>
+      </div>
+    </div>
+
     <div id="screen-pause" class="screen hidden">
       <div class="panel">
         <h1 class="small-h">PAUSA</h1>
         <p>O Seu Jurandir tá contando os minutos.</p>
         <div class="buttons">
           <button id="btn-resume" class="primary">Continuar</button>
+          <button id="btn-pause-replay" class="hidden">🎬 Ver o último tombo</button>
           <button id="btn-restart">Recomeçar lá de baixo</button>
+          <button id="btn-pause-mute">Som: ligado</button>
           <button id="btn-pause-menu">Menu</button>
         </div>
       </div>
@@ -107,6 +179,10 @@
         <p id="win-line" class="quote"></p>
         <div id="win-stats" class="stats"></div>
         <div class="buttons">
+          <div class="buttons row hidden" id="win-replay-row">
+            <button id="btn-win-replay">🎬 Ver o maior tombo</button>
+            <button id="btn-win-video">💾 Salvar vídeo</button>
+          </div>
           <button id="btn-win-again" class="primary">Subir de novo</button>
           <button id="btn-win-menu">Trocar de móvel</button>
         </div>
@@ -120,8 +196,25 @@
         <p class="hud-small" id="lose-stats"></p>
         <p class="quote">Seu Jurandir: "Vai descontar, viu?"</p>
         <div class="buttons">
+          <div class="buttons row hidden" id="lose-replay-row">
+            <button id="btn-lose-replay">🎬 Ver de novo</button>
+            <button id="btn-lose-video">💾 Salvar vídeo</button>
+          </div>
           <button id="btn-retry" class="primary">Do começo (sem checkpoint, lembra?)</button>
           <button id="btn-lose-menu">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-video" class="screen hidden">
+      <div class="panel">
+        <h1 class="small-h">TÁ GRAVADO!</h1>
+        <video id="video-preview" playsinline loop muted autoplay></video>
+        <p class="hud-small" id="video-note"></p>
+        <div class="buttons">
+          <button id="btn-video-share" class="primary">📤 Compartilhar</button>
+          <a id="btn-video-download" class="btn" href="#">💾 Baixar vídeo</a>
+          <button id="btn-video-close">Fechar</button>
         </div>
       </div>
     </div>

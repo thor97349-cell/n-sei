@@ -107,7 +107,9 @@ function arrowTexture() {
   return t;
 }
 
-export function buildLevel(R, world, root) {
+// opts: { night, dogs: [trechos com cachorro], melonRate, melonTiers } (regras do desafio do dia)
+export function buildLevel(R, world, root, opts = {}) {
+  const { night = false, dogs: dogTiers = [0], melonRate = 1, melonTiers = 2 } = opts;
   const rng = mulberry32(11);
   const add = (geo, material, x, y, z, { cast = true, rot = null } = {}) => {
     const m = new THREE.Mesh(geo, material);
@@ -240,7 +242,9 @@ export function buildLevel(R, world, root) {
       if (gap < 2.3) continue;
       const y = below + Math.min(gap - 1.0, 1.7 + rng() * 0.4);
       const r = rng();
-      deco(x, y, zf + 0.03, 0.42, 0.48, 0.03, col(0x1d3557, { roughness: 0.25, metalness: 0.2 }), { cast: false });
+      const lit = night && rng() < 0.6;
+      const glass = lit ? col(0xffd98a, { emissive: 0xffb347, emissiveIntensity: 0.9, roughness: 0.4 }) : col(0x1d3557, { roughness: 0.25, metalness: 0.2 });
+      deco(x, y, zf + 0.03, 0.42, 0.48, 0.03, glass, { cast: false });
       deco(x, y, zf + 0.05, 0.5, 0.05, 0.05, col(0xffffff), { cast: false });
       deco(x, y - 0.52, zf + 0.08, 0.52, 0.05, 0.09, col(0xf6f1e7), { cast: false });
       if (r < 0.35) {
@@ -380,7 +384,7 @@ export function buildLevel(R, world, root) {
   barraca(0, 17.5, -1);
   barraca(0, 21, 1);
 
-  const dog = createDog(R, world, root);
+  const dogs = dogTiers.map((k, i) => createDog(R, world, root, k, i));
 
   // ── Trecho 1: melancias ───────────────────────────────────────────
   const melonS = 27.5;
@@ -506,12 +510,12 @@ export function buildLevel(R, world, root) {
     // Para 5 cm acima do piso de cima: o móvel desliza pra fora sem enganchar na quina
     liftBody.setNextKinematicTranslation({ x: liftX, y: liftBottom - 0.2 + f * (H + 0.05), z: zOf(5) });
 
-    dog.update(dt, actors, hits);
+    for (const dog of dogs) dog.update(dt, actors, hits);
 
-    const near = actors.furnitureTier <= 2;
+    const near = actors.furnitureTier <= melonTiers;
     melonTimer -= dt;
-    if (near && melonTimer <= 0 && melons.length < 6) {
-      melonTimer = 2.6 + Math.random() * 1.8;
+    if (near && melonTimer <= 0 && melons.length < 6 * melonRate) {
+      melonTimer = (2.6 + Math.random() * 1.8) / melonRate;
       const z = zOf(1) + (Math.random() - 0.5) * (D - 1.2);
       const body = world.createRigidBody(
         R.RigidBodyDesc.dynamic()
@@ -567,8 +571,26 @@ export function buildLevel(R, world, root) {
       m.mesh.position.set(t.x, t.y, t.z);
       m.mesh.quaternion.set(q.x, q.y, q.z, q.w);
     }
-    dog.sync(time);
+    for (const dog of dogs) dog.sync(time);
     for (const fn of animated) fn(time);
+  }
+
+  // Durante o replay só as coisas de enfeite continuam mexendo (bandeirinhas, varal)
+  function animate(time) {
+    for (const fn of animated) fn(time);
+  }
+
+  // Visuais que se mexem (pro replay gravar)
+  function visualRoots() {
+    return [...dynamics.map((d) => d.mesh), ...melons.map((m) => m.mesh), ...dogs.map((d) => d.mesh)];
+  }
+
+  if (night) {
+    // Luz amarelinha na porta da Dona Cleide
+    const lamp = new THREE.PointLight(0xffc47a, 30, 16, 1.6);
+    lamp.position.set(goal.x, TOP_Y + 3.2, goal.z + 1.2);
+    root.add(lamp);
+    add(new THREE.SphereGeometry(0.16, 10, 8), mat(0xfff1c0, { emissive: 0xffd27a, emissiveIntensity: 2 }), goal.x, TOP_Y + 3.2, goal.z + 1.2, { cast: false });
   }
 
   return {
@@ -576,19 +598,21 @@ export function buildLevel(R, world, root) {
     dynamics,
     update,
     sync,
+    animate,
+    visualRoots,
     spawn: { x: -L - 4.5, z: 0 },
     clientPos: { x: xOf(7, 25), y: TOP_Y, z: zOf(7) + 1.4 },
   };
 }
 
 // Vira-lata caramelo: patrulha a ladeira do primeiro trecho e derruba quem estiver no caminho.
-function createDog(R, world, root) {
-  const k = 0;
+function createDog(R, world, root, k = 0, n = 0) {
   const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(xOf(k, 8), 0.5, zOf(k)));
   // Sensor: não empurra na física (seria uma pancada a cada passo); o tranco vem pelo hit.
   world.createCollider(R.ColliderDesc.cuboid(0.45, 0.25, 0.2).setSensor(true), body);
   const g = new THREE.Group();
-  const caramel = mat(0xd4943c);
+  // O caramelo e os amigos dele (pretinho e branquinho)
+  const caramel = mat([0xd4943c, 0x4a4038, 0xece6da][n % 3]);
   const part = (geo, m, x, y, z) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
@@ -602,7 +626,7 @@ function createDog(R, world, root) {
   part(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat(0x111111), 0.76, 0.24, 0);
   for (const dz of [-0.11, 0.11]) {
     part(new THREE.BoxGeometry(0.06, 0.06, 0.02), mat(0x111111), 0.62, 0.33, dz * 0.9 + (dz > 0 ? 0.06 : -0.06));
-    const ear = part(new THREE.BoxGeometry(0.08, 0.16, 0.05), mat(0xa86d24), 0.42, 0.42, dz);
+    const ear = part(new THREE.BoxGeometry(0.08, 0.16, 0.05), mat([0xa86d24, 0x2a241f, 0xc9a27a][n % 3]), 0.42, 0.42, dz);
     ear.rotation.x = dz > 0 ? 0.4 : -0.4;
   }
   const legs = [];
@@ -612,8 +636,8 @@ function createDog(R, world, root) {
   const tail = part(new THREE.BoxGeometry(0.3, 0.06, 0.06), caramel, -0.48, 0.22, 0);
   root.add(g);
 
-  let s = 8;
-  let dir = 1;
+  let s = 8 + n * 2.5;
+  let dir = n % 2 ? -1 : 1;
   let lane = 0;
   let wait = 0;
   let phase = 0;
@@ -623,6 +647,7 @@ function createDog(R, world, root) {
   const pos = () => ({ x: xOf(k, s), y: surfaceY(k, s) + 0.47, z: zOf(k) + lane });
 
   return {
+    mesh: g,
     update(dt, actors, hits) {
       if (wait > 0) {
         wait -= dt;

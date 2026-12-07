@@ -220,3 +220,86 @@ export function texMat(key, map, opts = {}) {
   if (!texMats.has(k)) texMats.set(k, new THREE.MeshStandardMaterial({ map, roughness: 0.9, ...opts }));
   return texMats.get(k);
 }
+
+// Estampas de camiseta (lojinha): listrada, florida (camisa havaiana) e xadrez.
+export function patternTexture(kind, color) {
+  return canvasTex('shirt' + kind + color, 128, (g, S) => {
+    const base = hex(color);
+    g.fillStyle = base;
+    g.fillRect(0, 0, S, S);
+    if (kind === 'listrada') {
+      g.fillStyle = '#fffdf5';
+      for (let y = 0; y < S; y += 32) g.fillRect(0, y, S, 14);
+    } else if (kind === 'florida') {
+      const r = rng(color);
+      const petals = ['#fffdf5', '#ffd23f', '#ff5a8a', '#7ed957'];
+      for (let i = 0; i < 22; i++) {
+        const x = r() * S;
+        const y = r() * S;
+        const s = 5 + r() * 6;
+        g.fillStyle = petals[i % petals.length];
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2;
+          g.beginPath();
+          g.ellipse(x + Math.cos(a) * s, y + Math.sin(a) * s, s * 0.75, s * 0.45, a, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = '#ff8c42';
+        g.beginPath();
+        g.arc(x, y, s * 0.45, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else if (kind === 'xadrez') {
+      g.fillStyle = 'rgba(20,20,40,0.35)';
+      for (let x = 0; x < S; x += 32) g.fillRect(x, 0, 14, S);
+      for (let y = 0; y < S; y += 32) g.fillRect(0, y, S, 14);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      for (let x = 22; x < S; x += 32) g.fillRect(x, 0, 2, S);
+      for (let y = 22; y < S; y += 32) g.fillRect(0, y, S, 2);
+    }
+  });
+}
+
+// Tecido do colchão: branco com listra azul e botõezinhos.
+export function mattressFabric() {
+  return canvasTex('mattress', 128, (g, S) => {
+    g.fillStyle = '#f7f4ec';
+    g.fillRect(0, 0, S, S);
+    g.fillStyle = '#9ad4ff';
+    for (let x = 0; x < S; x += 32) g.fillRect(x + 10, 0, 6, S);
+    g.fillStyle = 'rgba(80,120,160,0.45)';
+    for (let y = 16; y < S; y += 32) {
+      for (let x = 16; x < S; x += 32) {
+        g.beginPath();
+        g.arc(x, y, 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  });
+}
+
+// Papelão com fita e "FRÁGIL" pintado.
+export function cardboard() {
+  return canvasTex('cardboard', 256, (g, S) => {
+    const r = rng(21);
+    g.fillStyle = '#c99a5f';
+    g.fillRect(0, 0, S, S);
+    speckle(g, S, r, 2500, ['#b4834a', '#dcae73', '#8f6334'], 0.2);
+    g.fillStyle = 'rgba(230,215,170,0.85)';
+    g.fillRect(0, S * 0.44, S, S * 0.12);
+    g.save();
+    g.translate(S / 2, S * 0.27);
+    g.rotate(-0.06);
+    g.fillStyle = '#d6323a';
+    g.font = `900 ${S * 0.16}px "Trebuchet MS", sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('FRÁGIL', 0, 0);
+    g.restore();
+    g.fillStyle = '#3b2a1a';
+    g.font = `800 ${S * 0.08}px "Trebuchet MS", sans-serif`;
+    g.textAlign = 'center';
+    g.fillText('LOUÇA DA VÓ', S / 2, S * 0.75);
+    g.fillText('↑ ↑ ↑', S / 2, S * 0.88);
+  }, { repeat: false });
+}
