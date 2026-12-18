@@ -1,0 +1,94 @@
+/* Estilos do curso "HTML do Zero" (/html). */
+
+.hz-root {
+  --hz-accent: #6d28d9;
+  --hz-accent-soft: #ede9fe;
+  background: #fafaf9;
+  color: #1c1917;
+}
+
+.hz-inline-code {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.88em;
+  background: #f1f0ee;
+  border: 1px solid #e7e5e4;
+  border-radius: 5px;
+  padding: 0.05em 0.35em;
+  white-space: break-spaces;
+  color: #9d174d;
+}
+
+.hz-dark .hz-inline-code {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #fbcfe8;
+}
+
+/* Realce de sintaxe (tema escuro) */
+.hz-code {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  tab-size: 2;
+  color: #e2e8f0;
+}
+.hl-t { color: #7dd3fc; }   /* nome da tag */
+.hl-p { color: #94a3b8; }   /* < > / = */
+.hl-a { color: #fcd34d; }   /* atributo */
+.hl-s { color: #86efac; }   /* valor entre aspas */
+.hl-c { color: #64748b; font-style: italic; } /* comentário */
+.hl-e { color: #fdba74; }   /* entidade &lt; */
+.hl-cs { color: #c4b5fd; }  /* seletor CSS */
+.hl-cp { color: #67e8f9; }  /* propriedade CSS */
+.hl-cv { color: #fda4af; }  /* valor CSS */
+
+/* Editor: textarea transparente por cima do código colorido */
+.hz-editor {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.hz-editor pre,
+.hz-editor textarea {
+  margin: 0;
+  border: 0;
+  padding: 12px 14px;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  font: inherit;
+  letter-spacing: inherit;
+  tab-size: 2;
+}
+.hz-editor pre {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hz-editor textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: #f8fafc;
+  outline: none;
+}
+.hz-editor textarea::selection {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.hz-resize {
+  resize: vertical;
+  overflow: hidden;
+  min-height: 120px;
+}
+
+@media print {
+  .hz-no-print { display: none !important; }
+  .hz-root { background: white; }
+}
