@@ -13,7 +13,7 @@ export class Jogo {
     this.ctrl();
   }
   async inicia() {
-    let n = 0; const tot = 6 + 75, prog = () => { n++; $('ini').textContent = 'Carregando ' + Math.min(99, Math.round(n / tot * 100)) + '%'; };
+    let n = 0; const tot = 7, prog = () => { n++; $('ini').textContent = 'Carregando ' + Math.min(99, Math.round(n / tot * 100)) + '%'; };
     await Promise.all([this.m.carrega('assets/', prog), this.s.baixa('assets/', prog)]); this.monta(); this.tamanho(); addEventListener('resize', () => this.tamanho()); this.atual(0); this.m.desenha(0);
     const b = $('ini'); b.disabled = false; b.textContent = 'Jogar'; let sv = 0; try { sv = +localStorage.getItem('vt.ato') || 0; } catch (e) { } if (sv > 1 && sv < 5) { $('cont').hidden = false; $('cont').textContent = 'Continuar de onde parou'; } this.salvo = sv;
     b.onclick = () => this.comeca(1); $('cont').onclick = () => this.comeca(this.salvo); let ult = 0; const q = ts => { requestAnimationFrame(q); if (this.manual) return; const dt = Math.min(.05, (ts - ult) / 1000 || .016); this.medir(ts - ult); ult = ts; if (this.pausado) return; this.atual(dt); this.m.desenha(this.t, this.salaForcada); }; requestAnimationFrame(q);

@@ -4,8 +4,8 @@ const PORTAIS = [[SALA, COZ, 5.07, 1, null], [SALA, COR, 5.07, 3.67, null], [COZ
 export class Som {
   constructor() { this.buf = {}; this.loops = {}; this.vivos = new Set(); this.espelhado = false; this.pronto = false; this.log = []; }
   async baixa(base, prog) {
-    this.lista = await (await fetch(base + 'som/lista.json')).json(); this.bruto = {};
-    await Promise.all(Object.keys(this.lista).map(async k => { this.bruto[k] = await (await fetch(base + 'som/' + k + '.mp3')).arrayBuffer(); prog && prog(); }));
+    const j = await (await fetch(base + 'sons.json')).json(); this.bruto = {}; prog && prog();
+    for (const k in j) { const t = atob(j[k]), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); this.bruto[k] = u.buffer; }
   }
   async liga() {
     if (this.ctx) { this.ctx.resume(); return; }
